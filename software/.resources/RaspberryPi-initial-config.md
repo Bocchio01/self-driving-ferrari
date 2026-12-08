@@ -229,18 +229,33 @@ Then, we will build the project using `colcon`:
 colcon build --symlink-install
 ```
 
-### Docker installation
+### micro-ROS agent
 
-For the `ferrari_vehicle` package, we need to install Docker on the RaspberryPi, at least for now, as it is the easiest way to run the `microROS` agent for the ROS2 `jazzy` distro.
+For the `ferrari_vehicle` package, we need the `microROS` agent. We build it from source with `micro_ros_setup` in its own workspace, so that no Docker is needed.
 
 ```bash
-sudo apt install docker.io
-sudo systemctl enable docker
-sudo systemctl start docker
-sudo usermod -aG docker $USER
+sudo apt install python3-vcstool
+mkdir -p ~/uros && cd ~/uros
+git clone -b lyrical https://github.com/micro-ROS/micro_ros_setup.git src/micro_ros_setup
+rosdep install --from-paths src --ignore-src -y
+colcon build
+source install/local_setup.bash
+ros2 run micro_ros_setup create_agent_ws.sh
+ros2 run micro_ros_setup build_agent.sh
 ```
 
-Notice that you will need to log out and log back in for the group change to take effect.
+Then we source the workspace in the `.bashrc` file, after the ROS setup script:
+
+```bash
+echo "source ~/uros/install/local_setup.bash" >> ~/.bashrc
+source ~/.bashrc
+```
+
+The agent can be started by hand with:
+
+```bash
+ros2 run micro_ros_agent micro_ros_agent serial --dev /dev/serial0 -b 1000000 -v4
+```
 
 
 ### Serial communication over GPIO (bluetooth disabled)

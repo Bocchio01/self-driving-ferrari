@@ -1,5 +1,5 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess
+from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch.conditions import IfCondition
 from launch_ros.actions import Node
@@ -22,20 +22,10 @@ def generate_launch_description():
             value_type=float,
         )
 
-    micro_ros_agent = ExecuteProcess(
-        cmd=[
-            "docker",
-            "run",
-            "-i",
-            "--rm",
-            "--init",
-            "-v",
-            "/dev:/dev",
-            "-v",
-            "/dev/shm:/dev/shm",
-            "--privileged",
-            "--net=host",
-            "micro-ros-agent-ferrari:jazzy",
+    micro_ros_agent = Node(
+        package="micro_ros_agent",
+        executable="micro_ros_agent",
+        arguments=[
             "serial",
             "--dev",
             PythonExpression(
@@ -45,7 +35,6 @@ def generate_launch_description():
             "1000000",
             "-v4",
         ],
-        name="micro_ros_agent_docker",
         output="screen",
         emulate_tty=True,
         condition=IfCondition(
