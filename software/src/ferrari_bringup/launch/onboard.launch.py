@@ -12,16 +12,11 @@ sys.path.insert(
 )
 from utils import include_package_launches  # noqa: E402
 
-PLATFORM = "onboard"
 PACKAGES = [
-    # "ferrari_bringup",
     "ferrari_control",
-    # "ferrari_dashboard",
     "ferrari_description",
     "ferrari_localization",
     "ferrari_mapping",
-    # "ferrari_perception",
-    # "ferrari_planning",
     "ferrari_sensing",
     "ferrari_vehicle",
 ]
@@ -30,7 +25,7 @@ PACKAGES = [
 def generate_launch_description():
     launch_actions = include_package_launches(
         PACKAGES,
-        PLATFORM,
+        "onboard",
         extra_arguments=[
             ("filter", LaunchConfiguration("filter")),
             ("slam_mode", LaunchConfiguration("slam_mode")),

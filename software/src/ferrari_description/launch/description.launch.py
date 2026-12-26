@@ -38,12 +38,6 @@ def generate_launch_description():
     robot_description_config = xacro.process_file(xacro_file, mappings=xacro_mappings)
     robot_description = robot_description_config.toprettyxml(indent="  ")
 
-    rqt_node = Node(
-        package="rqt_gui",
-        executable="rqt_gui",
-        name="rqt_gui",
-    )
-
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
@@ -51,14 +45,6 @@ def generate_launch_description():
         namespace="description",
         parameters=[{"robot_description": robot_description}],
         condition=is_onboard,
-    )
-
-    joint_state_publisher_gui_node = Node(
-        package="joint_state_publisher_gui",
-        executable="joint_state_publisher_gui",
-        name="joint_state_publisher_gui",
-        namespace="description",
-        parameters=[{"robot_description": robot_description}],
     )
 
     ferrari_state_publisher_node = Node(
@@ -86,9 +72,7 @@ def generate_launch_description():
         [
             platform_arg,
             vehicle_config_arg,
-            # rqt_node,
             robot_state_publisher_node,
-            # joint_state_publisher_gui_node,
             ferrari_state_publisher_node,
             rviz_node,
         ]

@@ -1,4 +1,6 @@
 import os
+from typing import Literal
+
 from ament_index_python.packages import get_package_share_directory
 from launch.actions import GroupAction, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -27,7 +29,7 @@ def get_launch_file_path(package_name: str, launch_file_name: str) -> str:
 
 def include_package_launch(
     package_name: str,
-    platform: str,
+    platform: Literal["onboard", "ground"],
     vehicle_config: str = VEHICLE_CONFIG,
     extra_arguments: list[tuple[str, str]] | None = None,
 ) -> GroupAction:
@@ -52,7 +54,7 @@ def include_package_launch(
 
 def include_package_launches(
     package_names: list[str],
-    platform: str,
+    platform: Literal["onboard", "ground"],
     vehicle_config: str = VEHICLE_CONFIG,
     extra_arguments: list[tuple[str, str]] | None = None,
 ) -> list[GroupAction]:

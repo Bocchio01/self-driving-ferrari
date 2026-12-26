@@ -1,10 +1,7 @@
-import os
-from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 
 
@@ -14,14 +11,15 @@ def generate_launch_description():
     vehicle_config_arg = DeclareLaunchArgument("vehicle_config")
     vehicle_config = LaunchConfiguration("vehicle_config")
 
-    pkg_dir = get_package_share_directory("ferrari_control")
+    is_onboard = IfCondition(PythonExpression(["'", platform, "' == 'onboard'"]))
+    is_ground = IfCondition(PythonExpression(["'", platform, "' == 'ground'"]))
 
     joy_node = Node(
         package="joy",
         executable="joy_node",
         name="joy_node",
         namespace="control",
-        condition=IfCondition(PythonExpression(["'", platform, "' == 'ground'"])),
+        condition=is_ground,
         parameters=[
             {
                 "deadzone": 0.1,
@@ -34,18 +32,17 @@ def generate_launch_description():
         package="ferrari_control",
         executable="joypad_controller_node",
         name="joypad_controller_node",
-        output="screen",
         namespace="control",
         remappings=[
             ("toggle_actuators", "/vehicle/toggle_actuators"),
         ],
-        condition=IfCondition(PythonExpression(["'", platform, "' == 'ground'"])),
+        condition=is_ground,
         parameters=[
             vehicle_config,
             {
                 "steering_axis": 0,
                 "speed_axis": 4,
-                "switch_controller_button": 8,
+                "switch_controller_button": 7,
                 "toggle_actuators_button": 9,
                 "invert_steering": False,
                 "invert_speed": False,
@@ -60,8 +57,7 @@ def generate_launch_description():
         executable="mpc_controller_node",
         name="mpc_controller_node",
         namespace="control",
-        output="screen",
-        condition=IfCondition(PythonExpression(["'", platform, "' == 'onboard'"])),
+        condition=is_onboard,
         parameters=[
             vehicle_config,
             {
@@ -98,8 +94,7 @@ def generate_launch_description():
         executable="lateral_mpc_controller_node",
         name="lateral_mpc_controller_node",
         namespace="control",
-        output="screen",
-        condition=IfCondition(PythonExpression(["'", platform, "' == 'onboard'"])),
+        condition=is_onboard,
         parameters=[
             vehicle_config,
             {
@@ -120,8 +115,7 @@ def generate_launch_description():
         executable="lateral_stanley_controller_node",
         name="lateral_stanley_controller_node",
         namespace="control",
-        output="screen",
-        condition=IfCondition(PythonExpression(["'", platform, "' == 'onboard'"])),
+        condition=is_onboard,
         parameters=[
             vehicle_config,
             {
@@ -136,8 +130,7 @@ def generate_launch_description():
         executable="lateral_pure_pursuit_controller_node",
         name="lateral_pure_pursuit_controller_node",
         namespace="control",
-        output="screen",
-        condition=IfCondition(PythonExpression(["'", platform, "' == 'onboard'"])),
+        condition=is_onboard,
         parameters=[
             vehicle_config,
             {
@@ -152,8 +145,7 @@ def generate_launch_description():
         executable="longitudinal_pid_controller_node",
         name="longitudinal_pid_controller_node",
         namespace="control",
-        output="screen",
-        condition=IfCondition(PythonExpression(["'", platform, "' == 'onboard'"])),
+        condition=is_onboard,
         parameters=[
             vehicle_config,
             {
@@ -173,7 +165,7 @@ def generate_launch_description():
         remappings=[
             ("ackermann_cmd", "/vehicle/ackermann_cmd"),
         ],
-        condition=IfCondition(PythonExpression(["'", platform, "' == 'onboard'"])),
+        condition=is_onboard,
         parameters=[
             {
                 "control_rate_hz": 30.0,
@@ -187,8 +179,7 @@ def generate_launch_description():
         executable="controller_visualizer.py",
         name="controller_visualizer_node",
         namespace="control",
-        output="screen",
-        condition=IfCondition(PythonExpression(["'", platform, "' == 'ground'"])),
+        condition=is_ground,
         remappings=[
             ("odom", "/localization/odom"),
             ("local_trajectory", "/planning/local_trajectory"),
@@ -201,7 +192,7 @@ def generate_launch_description():
         executable="tracking_monitor_node",
         name="tracking_monitor_node",
         namespace="control",
-        condition=IfCondition(PythonExpression(["'", platform, "' == 'ground'"])),
+        condition=is_ground,
         remappings=[
             ("odom", "/localization/odom"),
             ("local_trajectory", "/planning/local_trajectory"),
