@@ -1,6 +1,8 @@
 #include "ferrari_planning/hybrid_astar.hpp"
 
 #include "ferrari_planning/dubins.hpp"
+#include "ferrari_planning/path_direction.hpp"
+#include "ferrari_planning/reeds_shepp.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -92,15 +94,97 @@ namespace ferrari_planning
             double g;
             int parent;
             double curvature;
+            int direction;
         };
 
-        long long stateKey(const PlannerPose &pose, const HybridAStarParams &params)
+        long long stateKey(const PlannerPose &pose, int direction, const HybridAStarParams &params)
         {
             const long long ix = static_cast<long long>(std::floor(pose.x / params.xy_resolution));
             const long long iy = static_cast<long long>(std::floor(pose.y / params.xy_resolution));
             long long it = static_cast<long long>(std::floor((normalize(pose.yaw) + M_PI) / (2.0 * M_PI) * params.yaw_bins));
             it = std::clamp<long long>(it, 0, params.yaw_bins - 1);
-            return ((ix + 100000) * 200003LL + (iy + 100000)) * 128LL + it;
+            return (((ix + 100000) * 200003LL + (iy + 100000)) * 128LL + it) * 2LL + (direction < 0 ? 1 : 0);
+        }
+
+        double travelCost(const CostGrid &grid, const PlannerPose &pose, double distance, double curvature, int direction, const HybridAStarParams &params)
+        {
+            const int cell_cost = std::max(grid.cost(pose.x, pose.y), 0);
+            const double base = distance * (1.0 + params.cost_weight * cell_cost / 100.0) * (direction < 0 ? params.reverse_penalty : 1.0);
+            return base + params.steer_penalty * std::abs(curvature) * distance;
+        }
+
+        struct Shot
+        {
+            double cost = std::numeric_limits<double>::infinity();
+            std::vector<PlannerPose> poses;
+        };
+
+        bool shotCost(const CostGrid &grid, const PlannerPose &from, const std::vector<PlannerPose> &poses, int direction, double radius, const HybridAStarParams &params, double &cost)
+        {
+            cost = 0.0;
+            PlannerPose previous = from;
+            for (const auto &pose : poses)
+            {
+                if (footprintCollides(grid, pose, params))
+                {
+                    return false;
+                }
+                const double distance = std::hypot(pose.x - previous.x, pose.y - previous.y);
+                if (distance > 1.0e-4)
+                {
+                    const int next = motionDirection(previous, pose);
+                    const double curvature = std::abs(normalize(pose.yaw - previous.yaw)) > 1.0e-6 ? 1.0 / radius : 0.0;
+                    cost += travelCost(grid, pose, distance, curvature, next, params);
+                    if (direction != 0 && next != direction)
+                    {
+                        cost += params.switch_penalty;
+                    }
+                    direction = next;
+                }
+                previous = pose;
+            }
+            return true;
+        }
+
+        Shot bestShot(const CostGrid &grid, const PlannerPose &from, int direction, const PlannerPose &goal, double radius, const HybridAStarParams &params)
+        {
+            Shot best;
+            if (const auto dubins = shortestDubinsPath(from, goal, radius))
+            {
+                auto poses = sampleDubinsPath(*dubins, from, params.output_spacing);
+                double cost;
+                if (shotCost(grid, from, poses, direction, radius, params, cost))
+                {
+                    best = {cost, std::move(poses)};
+                }
+            }
+
+            std::vector<std::pair<double, ReedsSheppPath>> candidates;
+            for (const auto &path : reedsSheppPaths(from, goal, radius))
+            {
+                double bound = 0.0;
+                for (int i = 0; i < path.count; ++i)
+                {
+                    bound += std::abs(path.segments[i]) * radius * (path.segments[i] < 0.0 ? params.reverse_penalty : 1.0);
+                }
+                candidates.emplace_back(bound, path);
+            }
+            std::sort(candidates.begin(), candidates.end(), [](const auto &a, const auto &b)
+                      { return a.first < b.first; });
+            for (const auto &[bound, path] : candidates)
+            {
+                if (bound >= best.cost)
+                {
+                    break;
+                }
+                auto poses = sampleReedsShepp(path, from, params.output_spacing);
+                double cost;
+                if (!poses.empty() && shotCost(grid, from, poses, direction, radius, params, cost) && cost < best.cost)
+                {
+                    best = {cost, std::move(poses)};
+                }
+            }
+            return best;
         }
     }
 
@@ -131,20 +215,52 @@ namespace ferrari_planning
         }
 
         std::vector<Node> nodes;
-        nodes.push_back({start, 0.0, -1, 0.0});
+        nodes.push_back({start, 0.0, -1, 0.0, 0});
         using Entry = std::pair<double, int>;
         std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> open;
         std::unordered_map<long long, double> best;
         open.emplace(params.heuristic_weight * std::max(heuristic(start), 0.0), 0);
-        best[stateKey(start, params)] = 0.0;
+        best[stateKey(start, 0, params)] = 0.0;
 
-        int goal_node = -1;
+        const double radius = params.wheelbase / std::tan(params.max_steering_angle * params.steering_margin);
+        auto pathTo = [&](int index)
+        {
+            std::vector<int> chain;
+            for (int i = index; i >= 0; i = nodes[i].parent)
+            {
+                chain.push_back(i);
+            }
+            std::reverse(chain.begin(), chain.end());
+
+            std::vector<PlannerPose> path{nodes[chain.front()].pose};
+            const int pieces = std::max(1, static_cast<int>(std::ceil(params.step / params.output_spacing)));
+            for (size_t i = 1; i < chain.size(); ++i)
+            {
+                const Node &node = nodes[chain[i]];
+                for (int k = 1; k <= pieces; ++k)
+                {
+                    path.push_back(advanceArc(nodes[node.parent].pose, node.curvature, node.direction * params.step * k / pieces));
+                }
+            }
+            return path;
+        };
+
+        const std::vector<int> directions = params.allow_reverse ? std::vector<int>{1, -1} : std::vector<int>{1};
+        double best_total = std::numeric_limits<double>::infinity();
+        int best_node = -1;
+        std::vector<PlannerPose> best_tail;
+        int expansions_left = params.shot_extra_expansions;
+
         while (!open.empty() && result.expansions < params.max_expansions)
         {
+            if (open.top().first >= best_total || (best_node >= 0 && expansions_left-- <= 0))
+            {
+                break;
+            }
             const int index = open.top().second;
             open.pop();
             const Node current = nodes[index];
-            if (current.g > best[stateKey(current.pose, params)] + 1e-9)
+            if (current.g > best[stateKey(current.pose, current.direction, params)] + 1e-9)
             {
                 continue;
             }
@@ -152,119 +268,85 @@ namespace ferrari_planning
 
             const double to_goal = std::hypot(current.pose.x - goal.x, current.pose.y - goal.y);
             const bool yaw_ok = !params.use_goal_yaw || std::abs(normalize(current.pose.yaw - goal.yaw)) <= params.goal_yaw_tolerance;
-            if (to_goal <= params.goal_tolerance && yaw_ok)
+            if (to_goal <= params.goal_tolerance && yaw_ok && current.g < best_total)
             {
-                goal_node = index;
-                break;
+                best_total = current.g;
+                best_node = index;
+                best_tail.clear();
+                if (!params.allow_reverse)
+                {
+                    break;
+                }
+                continue;
             }
 
             if (params.use_goal_yaw && to_goal <= params.shot_distance)
             {
-                const double radius = params.wheelbase / std::tan(params.max_steering_angle * params.steering_margin);
-                if (const auto dubins = shortestDubinsPath(current.pose, goal, radius))
+                if (params.allow_reverse)
+                {
+                    Shot shot = bestShot(grid, current.pose, current.direction, goal, radius, params);
+                    if (current.g + shot.cost < best_total)
+                    {
+                        best_total = current.g + shot.cost;
+                        best_node = index;
+                        best_tail = std::move(shot.poses);
+                    }
+                }
+                else if (const auto dubins = shortestDubinsPath(current.pose, goal, radius))
                 {
                     const auto shot = sampleDubinsPath(*dubins, current.pose, params.output_spacing);
-                    bool free = true;
-                    for (const auto &pose : shot)
+                    if (std::none_of(shot.begin(), shot.end(), [&](const PlannerPose &pose)
+                                     { return footprintCollides(grid, pose, params); }))
                     {
-                        if (footprintCollides(grid, pose, params))
-                        {
-                            free = false;
-                            break;
-                        }
-                    }
-                    if (free)
-                    {
-                        std::vector<PlannerPose> prefix;
-                        for (int i = index; i >= 0; i = nodes[i].parent)
-                        {
-                            prefix.push_back(nodes[i].pose);
-                        }
-                        std::reverse(prefix.begin(), prefix.end());
-
-                        result.path.push_back(prefix.front());
-                        for (size_t i = 1; i < prefix.size(); ++i)
-                        {
-                            const PlannerPose &a = prefix[i - 1];
-                            const PlannerPose &b = prefix[i];
-                            const int pieces = std::max(1, static_cast<int>(std::ceil(std::hypot(b.x - a.x, b.y - a.y) / params.output_spacing)));
-                            for (int k = 1; k <= pieces; ++k)
-                            {
-                                const double t = static_cast<double>(k) / pieces;
-                                result.path.push_back({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, normalize(a.yaw + normalize(b.yaw - a.yaw) * t)});
-                            }
-                        }
-                        result.path.insert(result.path.end(), shot.begin(), shot.end());
-                        result.success = true;
-                        return result;
+                        best_node = index;
+                        best_tail = shot;
+                        break;
                     }
                 }
             }
 
-            for (double kappa : curvatures)
+            for (int direction : directions)
             {
-                PlannerPose next = current.pose;
-                const double yaw_mid = current.pose.yaw + 0.5 * kappa * params.step;
-                next.x += params.step * std::cos(yaw_mid);
-                next.y += params.step * std::sin(yaw_mid);
-                next.yaw = normalize(current.pose.yaw + kappa * params.step);
+                for (double kappa : curvatures)
+                {
+                    const PlannerPose next = advanceArc(current.pose, kappa, direction * params.step);
+                    const PlannerPose midpoint = advanceArc(current.pose, kappa, 0.5 * direction * params.step);
 
-                const bool near_start = std::hypot(next.x - start.x, next.y - start.y) < params.start_clearance_radius;
-                PlannerPose midpoint = current.pose;
-                midpoint.x += 0.5 * params.step * std::cos(current.pose.yaw + 0.25 * kappa * params.step);
-                midpoint.y += 0.5 * params.step * std::sin(current.pose.yaw + 0.25 * kappa * params.step);
-                midpoint.yaw = normalize(current.pose.yaw + 0.5 * kappa * params.step);
-                if (!near_start && (footprintCollides(grid, next, params) || footprintCollides(grid, midpoint, params)))
-                {
-                    continue;
-                }
+                    const bool near_start = std::hypot(next.x - start.x, next.y - start.y) < params.start_clearance_radius;
+                    if (!near_start && (footprintCollides(grid, next, params) || footprintCollides(grid, midpoint, params)))
+                    {
+                        continue;
+                    }
 
-                const int cell_cost = std::max(grid.cost(next.x, next.y), 0);
-                const double step_cost = params.step * (1.0 + params.cost_weight * cell_cost / 100.0) + params.steer_penalty * std::abs(kappa) * params.step +
-                                         params.steer_change_penalty * std::abs(kappa - current.curvature) * params.step;
-                const double g = current.g + step_cost;
-                const long long key = stateKey(next, params);
-                const auto found = best.find(key);
-                if (found != best.end() && found->second <= g)
-                {
-                    continue;
+                    const bool switched = current.direction != 0 && direction != current.direction;
+                    const double g = current.g + travelCost(grid, next, params.step, kappa, direction, params) +
+                                     params.steer_change_penalty * std::abs(kappa - current.curvature) * params.step +
+                                     (switched ? params.switch_penalty : 0.0);
+                    const long long key = stateKey(next, direction, params);
+                    const auto found = best.find(key);
+                    if (found != best.end() && found->second <= g)
+                    {
+                        continue;
+                    }
+                    const double h = heuristic(next);
+                    if (!std::isfinite(h))
+                    {
+                        continue;
+                    }
+                    best[key] = g;
+                    nodes.push_back({next, g, index, kappa, direction});
+                    open.emplace(g + params.heuristic_weight * h, static_cast<int>(nodes.size()) - 1);
                 }
-                const double h = heuristic(next);
-                if (!std::isfinite(h))
-                {
-                    continue;
-                }
-                best[key] = g;
-                nodes.push_back({next, g, index, kappa});
-                open.emplace(g + params.heuristic_weight * h, static_cast<int>(nodes.size()) - 1);
             }
         }
 
-        if (goal_node < 0)
+        if (best_node < 0)
         {
             return result;
         }
 
-        std::vector<PlannerPose> waypoints;
-        for (int i = goal_node; i >= 0; i = nodes[i].parent)
-        {
-            waypoints.push_back(nodes[i].pose);
-        }
-        std::reverse(waypoints.begin(), waypoints.end());
-
-        result.path.push_back(waypoints.front());
-        for (size_t i = 1; i < waypoints.size(); ++i)
-        {
-            const PlannerPose &a = waypoints[i - 1];
-            const PlannerPose &b = waypoints[i];
-            const double length = std::hypot(b.x - a.x, b.y - a.y);
-            const int pieces = std::max(1, static_cast<int>(std::ceil(length / params.output_spacing)));
-            for (int k = 1; k <= pieces; ++k)
-            {
-                const double t = static_cast<double>(k) / pieces;
-                result.path.push_back({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, normalize(a.yaw + normalize(b.yaw - a.yaw) * t)});
-            }
-        }
+        result.path = pathTo(best_node);
+        result.path.insert(result.path.end(), best_tail.begin(), best_tail.end());
         result.success = true;
         return result;
     }

@@ -35,6 +35,10 @@ namespace ferrari_planning
         std::vector<double> footprint_offsets{0.0, 0.15, 0.30};
         double output_spacing = 0.05;
         double start_clearance_radius = 0.4;
+        bool allow_reverse = false;
+        double reverse_penalty = 2.0;
+        double switch_penalty = 0.5;
+        int shot_extra_expansions = 500;
     };
 
     struct PlanResult

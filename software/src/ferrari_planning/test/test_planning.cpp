@@ -8,6 +8,8 @@
 #include "ferrari_planning/avoidance.hpp"
 #include "ferrari_planning/dubins.hpp"
 #include "ferrari_planning/hybrid_astar.hpp"
+#include "ferrari_planning/path_direction.hpp"
+#include "ferrari_planning/reeds_shepp.hpp"
 
 using namespace ferrari_planning;
 
@@ -268,4 +270,117 @@ TEST(Avoidance, MaxPathCostIsZeroInFreeSpaceAndLethalOnObstacles)
 {
     EXPECT_EQ(maxPathCost(straightBase(5.0), centeredGrid({}), AvoidanceParams()), 0);
     EXPECT_GE(maxPathCost(straightBase(5.0), centeredGrid({{2.4, -0.15, 2.8, 0.15}}), AvoidanceParams()), 99);
+}
+
+namespace
+{
+    double shortestLength(const PlannerPose &a, const PlannerPose &b, double radius)
+    {
+        double best = 1.0e9;
+        for (const auto &path : reedsSheppPaths(a, b, radius))
+        {
+            best = std::min(best, path.length());
+        }
+        return best;
+    }
+
+    double reverseLength(const std::vector<PlannerPose> &path)
+    {
+        double total = 0.0;
+        for (size_t i = 1; i < path.size(); ++i)
+        {
+            if (motionDirection(path[i - 1], path[i]) < 0)
+            {
+                total += std::hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+            }
+        }
+        return total;
+    }
+
+    HybridAStarParams reverseParams()
+    {
+        HybridAStarParams params;
+        params.allow_reverse = true;
+        return params;
+    }
+}
+
+TEST(ReedsShepp, EveryCandidateEndsExactlyOnTheGoal)
+{
+    std::mt19937 rng(11);
+    std::uniform_real_distribution<double> position(-4.0, 4.0), angle(-M_PI, M_PI);
+    for (int i = 0; i < 5000; ++i)
+    {
+        const PlannerPose a{position(rng), position(rng), angle(rng)}, b{position(rng), position(rng), angle(rng)};
+        const auto paths = reedsSheppPaths(a, b, 0.8);
+        ASSERT_FALSE(paths.empty());
+        for (const auto &path : paths)
+        {
+            const auto poses = sampleReedsShepp(path, a, 0.05);
+            const PlannerPose end = poses.empty() ? a : poses.back();
+            ASSERT_NEAR(end.x, b.x, 1.0e-6);
+            ASSERT_NEAR(end.y, b.y, 1.0e-6);
+            ASSERT_NEAR(std::remainder(end.yaw - b.yaw, 2.0 * M_PI), 0.0, 1.0e-6);
+        }
+    }
+}
+
+TEST(ReedsShepp, ShortestPathIsSymmetricAndNotLongerThanDubins)
+{
+    std::mt19937 rng(12);
+    std::uniform_real_distribution<double> position(-3.0, 3.0), angle(-M_PI, M_PI);
+    for (int i = 0; i < 5000; ++i)
+    {
+        const PlannerPose a{position(rng), position(rng), angle(rng)}, b{position(rng), position(rng), angle(rng)};
+        const double forward = shortestLength(a, b, 0.8);
+        ASSERT_NEAR(forward, shortestLength(b, a, 0.8), 1.0e-6);
+        const auto dubins = shortestDubinsPath(a, b, 0.8);
+        ASSERT_TRUE(dubins.has_value());
+        ASSERT_LE(forward, dubins->length() + 1.0e-6);
+    }
+}
+
+TEST(HybridAStarReverse, BacksUpToAGoalBehind)
+{
+    const CostGrid grid = makeGrid(8.0, 4.0, {});
+    const PlannerPose start{4.0, 2.0, 0.0}, goal{2.5, 2.0, 0.0};
+    const auto result = planHybridAStar(grid, start, goal, reverseParams());
+    ASSERT_TRUE(result.success);
+    EXPECT_NEAR(reverseLength(result.path), 1.5, 0.05);
+    EXPECT_EQ(segmentEnds(result.path).size(), 1u);
+    EXPECT_NEAR(result.path.back().x, goal.x, 0.01);
+}
+
+TEST(HybridAStarReverse, ManoeuvresWhereForwardOnlyCannot)
+{
+    const CostGrid grid = makeGrid(6.0, 2.0, {}, 0.0, 0.0, 0.15);
+    CostGrid walled = grid;
+    for (int ix = 0; ix < walled.width; ++ix)
+    {
+        for (int iy = 0; iy < walled.height; ++iy)
+        {
+            const double y = (iy + 0.5) * walled.resolution;
+            if (y < 0.25 || y > 1.45)
+            {
+                walled.data[static_cast<size_t>(iy) * walled.width + ix] = 100;
+            }
+        }
+    }
+    const PlannerPose start{2.0, 0.85, 0.0}, goal{2.0, 0.85, M_PI};
+    EXPECT_FALSE(planHybridAStar(walled, start, goal, HybridAStarParams{}).success);
+    const auto result = planHybridAStar(walled, start, goal, reverseParams());
+    ASSERT_TRUE(result.success);
+    EXPECT_GT(reverseLength(result.path), 0.1);
+    EXPECT_GT(segmentEnds(result.path).size(), 1u);
+    EXPECT_FALSE(collides(walled, result.path));
+    EXPECT_LT(std::abs(std::remainder(result.path.back().yaw - goal.yaw, 2.0 * M_PI)), 0.26);
+}
+
+TEST(HybridAStarReverse, StaysForwardWhenForwardIsBest)
+{
+    const CostGrid grid = makeGrid(8.0, 4.0, {});
+    const PlannerPose start{1.0, 2.0, 0.0}, goal{6.0, 2.5, 0.0};
+    const auto result = planHybridAStar(grid, start, goal, reverseParams());
+    ASSERT_TRUE(result.success);
+    EXPECT_LT(reverseLength(result.path), 0.01);
 }
