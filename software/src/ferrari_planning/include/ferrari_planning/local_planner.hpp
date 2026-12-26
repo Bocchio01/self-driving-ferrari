@@ -22,6 +22,7 @@ private:
     void publishLocalPath();
 
     void updateClosestIndex();
+    ferrari_planning::PlannerPose plannerPose(const geometry_msgs::msg::PoseStamped &pose) const;
     const nav_msgs::msg::Path getLocalPath(double lookahead_distance, double point_spacing);
     const nav_msgs::msg::Path computeLocalPath(double lookahead_distance, double point_spacing);
 
@@ -39,6 +40,8 @@ private:
     nav_msgs::msg::Odometry odom_;
 
     std::size_t closest_path_index_;
+    std::vector<std::size_t> segment_ends_;
+    std::size_t segment_ = 0;
     bool obstacles_detected_;
     bool avoidance_enabled_ = true;
     std::string odom_frame_ = "odom";

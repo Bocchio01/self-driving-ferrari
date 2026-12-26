@@ -160,6 +160,14 @@ void MpcControllerNode::computeControlCommand()
         current_trajectory = local_trajectory_;
     }
 
+    if (ferrari_control::trajectory_utils::isReversing(current_trajectory))
+    {
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "The dynamic MPC cannot drive in reverse, switch to a PID controller");
+        last_cmd_ = {0.0, 0.0};
+        publishCmd(ackermann_msgs::msg::AckermannDriveStamped());
+        return;
+    }
+
     auto x_ref = buildReferenceTrajectory(current_state, current_trajectory);
 
     Eigen::VectorXd u_opt(2);

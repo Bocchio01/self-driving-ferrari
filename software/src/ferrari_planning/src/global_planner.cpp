@@ -15,6 +15,7 @@
 #include <tf2_ros/transform_listener.hpp>
 
 #include "ferrari_planning/hybrid_astar.hpp"
+#include "ferrari_planning/path_direction.hpp"
 
 using namespace ferrari_planning;
 
@@ -82,6 +83,9 @@ public:
         params_.steering_margin = this->declare_parameter<double>("steering_margin", params_.steering_margin);
         params_.cost_weight = this->declare_parameter<double>("cost_weight", params_.cost_weight);
         params_.max_expansions = this->declare_parameter<int>("max_expansions", params_.max_expansions);
+        params_.reverse_penalty = this->declare_parameter<double>("reverse_penalty", params_.reverse_penalty);
+        params_.switch_penalty = this->declare_parameter<double>("switch_penalty", params_.switch_penalty);
+        this->declare_parameter<bool>("allow_reverse", true);
         const double period = this->declare_parameter<double>("check_period_s", 0.5);
         periodic_replan_s_ = this->declare_parameter<double>("periodic_replan_s", 10.0);
         deviation_replan_m_ = this->declare_parameter<double>("deviation_replan_m", 0.6);
@@ -139,7 +143,7 @@ private:
 
     bool replanNeeded(const PlannerPose &start)
     {
-        if (path_.empty() || (this->now() - last_plan_time_).seconds() >= periodic_replan_s_)
+        if (path_.empty() || (!manoeuvring_ && (this->now() - last_plan_time_).seconds() >= periodic_replan_s_))
         {
             return true;
         }
@@ -201,6 +205,7 @@ private:
             return;
         }
 
+        params_.allow_reverse = this->get_parameter("allow_reverse").as_bool();
         const double margin = crop_margin_;
         const CostGrid local = crop(costmap_, std::min(start.x, goal_->x) - margin, std::min(start.y, goal_->y) - margin, std::max(start.x, goal_->x) + margin, std::max(start.y, goal_->y) + margin);
 
@@ -213,6 +218,7 @@ private:
         {
             failures_ = 0;
             path_ = result.path;
+            manoeuvring_ = segmentEnds(path_).size() > 1 || (path_.size() > 1 && motionDirection(path_[0], path_[1]) < 0);
             publishPath(result.path);
             RCLCPP_DEBUG(get_logger(), "Planned %zu poses in %.0f ms (%d expansions)", result.path.size(), ms, result.expansions);
         }
@@ -236,6 +242,7 @@ private:
     CostGrid costmap_;
     std::optional<PlannerPose> goal_;
     std::vector<PlannerPose> path_;
+    bool manoeuvring_ = false;
     rclcpp::Time last_plan_time_{0, 0, RCL_ROS_TIME};
     double periodic_replan_s_ = 10.0;
     double deviation_replan_m_ = 0.6;

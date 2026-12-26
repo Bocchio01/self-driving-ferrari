@@ -384,3 +384,20 @@ TEST(HybridAStarReverse, StaysForwardWhenForwardIsBest)
     ASSERT_TRUE(result.success);
     EXPECT_LT(reverseLength(result.path), 0.01);
 }
+
+TEST(Avoidance, KeepsTheHeadingWhenSwervingInReverse)
+{
+    const CostGrid grid = makeGrid(6.0, 3.0, {{2.0, 1.4, 2.2, 1.6}}, 0.0, 0.0, 0.1);
+    std::vector<PlannerPose> base;
+    for (int i = 0; i <= 30; ++i)
+    {
+        base.push_back({3.5 - 0.1 * i, 1.5, 0.0});
+    }
+    const auto result = planAvoidance(base, grid, AvoidanceParams{}, 0.0, 0.0);
+    ASSERT_TRUE(result.feasible);
+    EXPECT_NE(result.offset, 0.0);
+    for (const auto &pose : result.path)
+    {
+        EXPECT_LT(std::abs(pose.yaw), 1.2);
+    }
+}

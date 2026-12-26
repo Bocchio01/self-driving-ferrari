@@ -43,16 +43,20 @@ void LateralStanleyControllerNode::computeControlCommand()
     double yaw = tf2::getYaw(odom_.pose.pose.orientation);
 
     // 1. Project the rear-axle pose to the front-axle pose
+    const bool reversing = ferrari_control::trajectory_utils::isReversing(local_trajectory_);
     geometry_msgs::msg::Pose front_axle_pose = odom_.pose.pose;
-    front_axle_pose.position.x += wheelbase_ * std::cos(yaw);
-    front_axle_pose.position.y += wheelbase_ * std::sin(yaw);
+    if (!reversing)
+    {
+        front_axle_pose.position.x += wheelbase_ * std::cos(yaw);
+        front_axle_pose.position.y += wheelbase_ * std::sin(yaw);
+    }
 
     // 2. Compute the spatial horizon and Frenet errors relative to the FRONT axle
     auto horizon = ferrari_control::trajectory_utils::getTrajectoryHorizonBySpace(front_axle_pose, local_trajectory_, std::max(2, curvature_horizon_));
     auto frenet_err = ferrari_control::trajectory_utils::computeFrenetError(front_axle_pose, horizon);
 
     // 3. Stanley control law
-    double cross_track_steering = std::atan2(k_gain_ * frenet_err.d, current_velocity + k_soft_);
+    double cross_track_steering = std::atan2(k_gain_ * frenet_err.d, std::abs(current_velocity) + k_soft_);
     double reference_curvature = 0.0;
     if (horizon.points.size() >= 2)
     {
@@ -64,9 +68,9 @@ void LateralStanleyControllerNode::computeControlCommand()
             reference_curvature = std::remainder(tf2::getYaw(last.orientation) - tf2::getYaw(first.orientation), 2.0 * M_PI) / span;
         }
     }
-    const double feedforward = curvature_gain_ * std::atan(wheelbase_ * reference_curvature);
+    const double feedforward = curvature_gain_ * std::atan(wheelbase_ * (reversing ? -reference_curvature : reference_curvature));
 
-    double steering_angle = -frenet_err.mu - cross_track_steering + feedforward;
+    double steering_angle = (reversing ? frenet_err.mu : -frenet_err.mu) - cross_track_steering + feedforward;
 
     steering_angle = std::clamp(steering_angle, -max_steering_angle_, max_steering_angle_);
 

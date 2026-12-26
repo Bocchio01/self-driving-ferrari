@@ -1,4 +1,5 @@
 #include "ferrari_planning/avoidance.hpp"
+#include "ferrari_planning/path_direction.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -27,7 +28,8 @@ namespace ferrari_planning
             }
             for (size_t i = 0; i + 1 < path.size(); ++i)
             {
-                path[i].yaw = std::atan2(path[i + 1].y - path[i].y, path[i + 1].x - path[i].x);
+                const int direction = motionDirection(base[i], base[i + 1]);
+                path[i].yaw = std::atan2(direction * (path[i + 1].y - path[i].y), direction * (path[i + 1].x - path[i].x));
             }
             if (path.size() > 1)
             {

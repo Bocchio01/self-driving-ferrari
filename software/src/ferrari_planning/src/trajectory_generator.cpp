@@ -10,6 +10,7 @@
 #include <vector>
 #include <algorithm>
 
+#include "ferrari_planning/path_direction.hpp"
 #include "ferrari_planning/trajectory_generator.hpp"
 
 TrajectoryGeneratorNode::TrajectoryGeneratorNode(const rclcpp::NodeOptions &options)
@@ -17,6 +18,7 @@ TrajectoryGeneratorNode::TrajectoryGeneratorNode(const rclcpp::NodeOptions &opti
 {
     this->max_steering_angle_ = this->declare_parameter("max_steering_angle", 0.3448);                     // radians
     this->max_speed_ = this->declare_parameter("max_speed", 1.0);                                          // m/s
+    this->max_reverse_speed_ = this->declare_parameter("max_reverse_speed", 0.4);                          // m/s
     this->max_lateral_acceleration_ = this->declare_parameter("max_lateral_acceleration", 3.0);            // m/s^2 (lateral grip)
     this->max_longitudinal_acceleration_ = this->declare_parameter("max_longitudinal_acceleration", 8.0);  // m/s^2 (throttle)
     this->max_longitudinal_deceleration_ = this->declare_parameter("max_longitudinal_deceleration", 12.0); // m/s^2 (brakes)
@@ -42,6 +44,17 @@ void TrajectoryGeneratorNode::localPathCallback(const nav_msgs::msg::Path::Share
     std::vector<double> curvatures(n, 0.0);
     std::vector<double> velocities(n, max_speed_);
 
+    std::vector<int> directions(n, 1);
+    for (std::size_t i = 1; i < n; ++i)
+    {
+        const auto &from = msg->poses[i - 1].pose;
+        const auto &to = msg->poses[i].pose;
+        directions[i] = ferrari_planning::motionDirection({from.position.x, from.position.y, tf2::getYaw(from.orientation)},
+                                                          {to.position.x, to.position.y, tf2::getYaw(to.orientation)},
+                                                          i > 1 ? directions[i - 1] : 1);
+    }
+    directions[0] = directions[1];
+
     // Compute Distances and Curvature Limits
     for (std::size_t i = 1; i < n; ++i)
     {
@@ -60,15 +73,26 @@ void TrajectoryGeneratorNode::localPathCallback(const nav_msgs::msg::Path::Share
             curvatures[i] = std::abs(d_yaw) / distances[i];
         }
 
+        const double speed_limit = directions[i] < 0 ? max_reverse_speed_ : max_speed_;
+        velocities[i] = speed_limit;
+
         // v = sqrt(a_lat / k)
         if (curvatures[i] > 1e-4)
         {
             double v_curve = std::sqrt(max_lateral_acceleration_ / curvatures[i]);
-            velocities[i] = std::min(max_speed_, v_curve);
+            velocities[i] = std::min(speed_limit, v_curve);
         }
     }
 
     velocities[0] = velocities[1];
+
+    for (std::size_t i = 1; i + 1 < n; ++i)
+    {
+        if (directions[i] != directions[i + 1])
+        {
+            velocities[i] = 0.0;
+        }
+    }
 
     // Forward Pass (Acceleration Limit)
     for (std::size_t i = 1; i < n; ++i)
@@ -95,7 +119,7 @@ void TrajectoryGeneratorNode::localPathCallback(const nav_msgs::msg::Path::Share
         ferrari_planning::msg::TrajectoryPoint point;
         point.pose = msg->poses[i].pose;
 
-        point.velocity.linear.x = velocities[i];
+        point.velocity.linear.x = directions[i] * velocities[i];
 
         // dt = ds / v_avg
         if (i > 0)
@@ -112,7 +136,7 @@ void TrajectoryGeneratorNode::localPathCallback(const nav_msgs::msg::Path::Share
         if (i > 0)
         {
             double dt = distances[i] / std::max((velocities[i] + velocities[i - 1]) / 2.0, 0.1);
-            point.acceleration.linear.x = (velocities[i] - velocities[i - 1]) / dt;
+            point.acceleration.linear.x = (directions[i] * velocities[i] - directions[i - 1] * velocities[i - 1]) / dt;
         }
         else
         {

@@ -5,6 +5,7 @@
 #include <tf2/utils.hpp>
 
 #include "ferrari_planning/local_planner.hpp"
+#include "ferrari_planning/path_direction.hpp"
 
 #include <geometry_msgs/msg/transform_stamped.hpp>
 
@@ -45,6 +46,20 @@ void LocalPlannerNode::globalPathCallback(const nav_msgs::msg::Path::SharedPtr m
 {
     global_path_ = *msg;
     closest_path_index_ = 0;
+    segment_ = 0;
+
+    std::vector<ferrari_planning::PlannerPose> poses;
+    poses.reserve(global_path_.poses.size());
+    for (const auto &pose : global_path_.poses)
+    {
+        poses.push_back(plannerPose(pose));
+    }
+    segment_ends_ = ferrari_planning::segmentEnds(poses);
+}
+
+ferrari_planning::PlannerPose LocalPlannerNode::plannerPose(const geometry_msgs::msg::PoseStamped &pose) const
+{
+    return {pose.pose.position.x, pose.pose.position.y, tf2::getYaw(pose.pose.orientation)};
 }
 
 void LocalPlannerNode::odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg)
@@ -133,8 +148,9 @@ void LocalPlannerNode::updateClosestIndex()
     const std::size_t backward_window = 10;
     const double fallback_distance = 1.0;
 
-    std::size_t search_start = (closest_path_index_ > backward_window) ? (closest_path_index_ - backward_window) : 0;
-    std::size_t search_end = std::min(global_path_.poses.size(), closest_path_index_ + forward_window);
+    const std::size_t segment_begin = segment_ == 0 ? 0 : segment_ends_[segment_ - 1];
+    std::size_t search_start = std::max(segment_begin, (closest_path_index_ > backward_window) ? (closest_path_index_ - backward_window) : 0);
+    std::size_t search_end = std::min(segment_ends_[segment_] + 1, closest_path_index_ + forward_window);
 
     double min_distance = std::numeric_limits<double>::max();
     std::size_t best_index = closest_path_index_;
@@ -166,9 +182,29 @@ void LocalPlannerNode::updateClosestIndex()
                 best_index = i;
             }
         }
+        segment_ = 0;
+        while (segment_ + 1 < segment_ends_.size() && best_index > segment_ends_[segment_])
+        {
+            ++segment_;
+        }
     }
 
     closest_path_index_ = best_index;
+
+    const double cusp_tolerance = 0.08;
+    while (segment_ + 1 < segment_ends_.size() && closest_path_index_ + 2 >= segment_ends_[segment_])
+    {
+        const std::size_t end = segment_ends_[segment_];
+        const auto last = plannerPose(global_path_.poses[end]);
+        const int direction = ferrari_planning::motionDirection(plannerPose(global_path_.poses[end - 1]), last);
+        const double remaining = direction * ((last.x - odom_.pose.pose.position.x) * std::cos(last.yaw) + (last.y - odom_.pose.pose.position.y) * std::sin(last.yaw));
+        if (remaining > cusp_tolerance)
+        {
+            break;
+        }
+        closest_path_index_ = end;
+        ++segment_;
+    }
 }
 
 const nav_msgs::msg::Path LocalPlannerNode::getLocalPath(double lookahead_distance, double point_spacing)
@@ -191,7 +227,8 @@ const nav_msgs::msg::Path LocalPlannerNode::getLocalPath(double lookahead_distan
     double next_target_distance = point_spacing;
 
     // Iterate through the global path segments starting from the closest point
-    for (std::size_t i = closest_path_index_; i < global_path_.poses.size() - 1; ++i)
+    const std::size_t segment_end = segment_ends_[segment_];
+    for (std::size_t i = closest_path_index_; i < segment_end; ++i)
     {
         const auto &current_pose = global_path_.poses[i];
         const auto &next_pose = global_path_.poses[i + 1];
@@ -238,6 +275,16 @@ const nav_msgs::msg::Path LocalPlannerNode::getLocalPath(double lookahead_distan
         if (accumulated_distance >= lookahead_distance)
         {
             break;
+        }
+    }
+
+    if (segment_ends_.size() > 1 && accumulated_distance < lookahead_distance)
+    {
+        const auto &end_pose = global_path_.poses[segment_end];
+        const auto &last = local_path_.poses.back().pose.position;
+        if (std::hypot(end_pose.pose.position.x - last.x, end_pose.pose.position.y - last.y) > 0.02)
+        {
+            local_path_.poses.push_back(end_pose);
         }
     }
 

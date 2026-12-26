@@ -15,6 +15,7 @@ private:
 
     double max_steering_angle_;
     double max_speed_;
+    double max_reverse_speed_;
     double max_lateral_acceleration_;
     double max_longitudinal_acceleration_;
     double max_longitudinal_deceleration_;

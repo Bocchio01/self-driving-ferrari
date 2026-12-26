@@ -50,6 +50,7 @@ namespace ferrari_control::trajectory_utils
         const ferrari_planning::msg::TrajectoryPoint &b,
         double alpha);
 
+    bool isReversing(const ferrari_planning::msg::Trajectory &trajectory);
     double calculateCrossTrackError(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose);
     double calculateHeadingError(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose);
     double getTargetVelocity(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose);

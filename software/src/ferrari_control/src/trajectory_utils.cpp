@@ -1,4 +1,5 @@
 #include "ferrari_control/trajectory_utils.hpp"
+#include <algorithm>
 #include <limits>
 
 namespace ferrari_control::trajectory_utils
@@ -208,6 +209,12 @@ namespace ferrari_control::trajectory_utils
         p.time_from_start = a.time_from_start; // Simplified handling of timestamp
 
         return p;
+    }
+
+    bool isReversing(const ferrari_planning::msg::Trajectory &trajectory)
+    {
+        return std::any_of(trajectory.points.begin(), trajectory.points.end(), [](const auto &point)
+                           { return point.velocity.linear.x < -1.0e-3; });
     }
 
     double calculateCrossTrackError(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose)

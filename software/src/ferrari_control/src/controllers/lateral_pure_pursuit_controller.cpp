@@ -45,7 +45,8 @@ void LateralPurePursuitControllerNode::computeControlCommand()
 
     // Pure pursuit steering calculation using LOCAL coordinates
     double alpha = std::atan2(target_point.y, target_point.x);
-    double steering_angle = std::atan2(2.0 * wheelbase_ * std::sin(alpha), lookahead_distance);
+    const double reach = std::clamp(std::hypot(target_point.x, target_point.y), 0.5 * min_lookahead_, lookahead_distance);
+    double steering_angle = std::atan2(2.0 * wheelbase_ * std::sin(alpha), reach);
 
     steering_angle = std::clamp(steering_angle, -max_steering_angle_, max_steering_angle_);
 
