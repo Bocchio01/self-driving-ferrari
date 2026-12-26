@@ -1,9 +1,14 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import (
+    LaunchConfiguration,
+    PathJoinSubstitution,
+    PythonExpression,
+)
 from launch.conditions import IfCondition
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
@@ -15,6 +20,16 @@ def generate_launch_description():
     sim = LaunchConfiguration("sim")
     drift_arg = DeclareLaunchArgument("odom_drift", default_value="false")
     drift = LaunchConfiguration("odom_drift")
+
+    slam_mode_arg = DeclareLaunchArgument("slam_mode", default_value="mapping")
+    slam_mode = LaunchConfiguration("slam_mode")
+    world_file_arg = DeclareLaunchArgument(
+        "world_file",
+        default_value=PathJoinSubstitution(
+            [FindPackageShare("ferrari_vehicle"), "config", "world.yaml"]
+        ),
+    )
+    world_file = LaunchConfiguration("world_file")
 
     def drift_value(value):
         return ParameterValue(
@@ -72,13 +87,30 @@ def generate_launch_description():
         condition=IfCondition(PythonExpression(["'", sim, "' == 'true'"])),
     )
 
+    world_node = Node(
+        package="ferrari_vehicle",
+        executable="world_node",
+        name="world_node",
+        namespace="world",
+        output="screen",
+        parameters=[
+            world_file,
+            {
+                "frame_id": PythonExpression(
+                    ["'odom' if '", slam_mode, "' == 'off' else 'map'"]
+                )
+            },
+        ],
+        condition=IfCondition(PythonExpression(["'", sim, "' == 'true'"])),
+    )
+
     lidar_simulator_node = Node(
         package="ferrari_vehicle",
         executable="lidar_simulator_node",
         name="lidar_simulator_node",
         namespace="vehicle",
         output="screen",
-        remappings=[("scan", "/sensing/lidar/scan")],
+        remappings=[("scan", "/sensing/lidar/scan"), ("world", "/world/markers")],
         condition=IfCondition(PythonExpression(["'", sim, "' == 'true'"])),
     )
 
@@ -88,9 +120,12 @@ def generate_launch_description():
             vehicle_config_arg,
             sim_arg,
             drift_arg,
+            slam_mode_arg,
+            world_file_arg,
             micro_ros_agent,
             odom_proxy_node,
             ferrari_twin_node,
+            world_node,
             lidar_simulator_node,
         ]
     )

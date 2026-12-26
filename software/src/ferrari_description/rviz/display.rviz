@@ -5,8 +5,6 @@ Panels:
     Property Tree Widget:
       Expanded:
         - /Odometry1/Shape1
-        - /RobotModel1/Links1
-        - /RobotModel1/Links1/chassis1
       Splitter Ratio: 0.5764706134796143
     Tree Height: 662
   - Class: rviz_common/Selection
@@ -64,7 +62,7 @@ Visualization Manager:
           Color: 204; 51; 204
           Scale: 1
           Value: true
-        Value: true
+        Value: false
       Enabled: true
       Keep: 100
       Name: Odometry
@@ -166,7 +164,7 @@ Visualization Manager:
           Show Axes: false
           Show Trail: false
         chassis:
-          Alpha: 0.30000001192092896
+          Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
@@ -185,6 +183,14 @@ Visualization Manager:
           Show Trail: false
           Value: true
         front_wheel_right_assembly:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        imu_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        lidar_link:
           Alpha: 1
           Show Axes: false
           Show Trail: false
@@ -232,6 +238,12 @@ Visualization Manager:
           Value: true
         front_wheel_right_assembly:
           Value: true
+        imu_link:
+          Value: true
+        lidar_link:
+          Value: true
+        map:
+          Value: true
         odom:
           Value: true
         rear_wheel_left:
@@ -244,20 +256,54 @@ Visualization Manager:
       Show Axes: true
       Show Names: false
       Tree:
-        odom:
-          base_link:
-            chassis:
-              front_wheel_left_assembly:
-                front_wheel_left:
+        map:
+          odom:
+            base_link:
+              chassis:
+                front_wheel_left_assembly:
+                  front_wheel_left:
+                    {}
+                front_wheel_right_assembly:
+                  front_wheel_right:
+                    {}
+                rear_wheel_left:
                   {}
-              front_wheel_right_assembly:
-                front_wheel_right:
+                rear_wheel_right:
                   {}
-              rear_wheel_left:
+              imu_link:
                 {}
-              rear_wheel_right:
+              lidar_link:
                 {}
       Update Interval: 0
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: World
+      Namespaces:
+        boxes: true
+        walls: true
+      Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /world/markers
+      Value: true
+    - Class: rviz_default_plugins/LaserScan
+      Color: 255; 0; 0
+      Color Transformer: FlatColor
+      Decay Time: 0
+      Enabled: true
+      Name: LaserScan
+      Position Transformer: XYZ
+      Size (m): 0.05
+      Style: Flat Squares
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Value: /sensing/lidar/scan
       Value: true
   Enabled: true
   Global Options:
@@ -305,7 +351,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/ThirdPersonFollower
-      Distance: 3.030024528503418
+      Distance: 2.678550958633423
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -320,10 +366,10 @@ Visualization Manager:
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.5353984832763672
+      Pitch: 0.3847973942756653
       Target Frame: chassis
       Value: ThirdPersonFollower (rviz_default_plugins)
-      Yaw: 3.1504008769989014
+      Yaw: 3.1304004192352295
     Saved: ~
 Window Geometry:
   Displays:

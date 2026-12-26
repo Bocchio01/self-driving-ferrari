@@ -12,6 +12,7 @@ find_package(ackermann_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
@@ -58,7 +59,17 @@ target_link_libraries(lidar_simulator_node
     rclcpp::rclcpp
     sensor_msgs::sensor_msgs
     tf2::tf2
+    tf2_ros::tf2_ros
+    visualization_msgs::visualization_msgs
     ${cpp_typesupport_target}
+)
+
+add_executable(world_node src/world.cpp)
+target_link_libraries(world_node
+    PRIVATE
+    rclcpp::rclcpp
+    std_msgs::std_msgs
+    visualization_msgs::visualization_msgs
 )
 
 # ==========================================
@@ -98,6 +109,7 @@ install(TARGETS
     odom_proxy_node
     ferrari_twin_node
     lidar_simulator_node
+    world_node
     DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -107,6 +119,7 @@ install(
 )
 
 install(DIRECTORY
+    config
     launch
     DESTINATION share/${PROJECT_NAME}
 )
