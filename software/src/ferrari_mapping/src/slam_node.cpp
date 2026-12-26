@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include <Eigen/Geometry>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <opencv2/imgproc.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
@@ -108,8 +109,10 @@ private:
         {
             try
             {
-                const auto t = tf_buffer_->lookupTransform(base_frame_, lidar_frame_, tf2::TimePointZero);
-                lidar_in_base_ = toPose2D(t);
+                const auto t = tf_buffer_->lookupTransform(base_frame_, lidar_frame_, tf2::TimePointZero).transform;
+                const Eigen::Quaterniond rotation(t.rotation.w, t.rotation.x, t.rotation.y, t.rotation.z);
+                lidar_rotation_ = rotation.toRotationMatrix().topLeftCorner<2, 2>();
+                lidar_position_ = Eigen::Vector2d(t.translation.x, t.translation.y);
                 lidar_ready_ = true;
             }
             catch (const tf2::TransformException &e)
@@ -148,8 +151,7 @@ private:
                 continue;
             }
             const double angle = msg->angle_min + msg->angle_increment * static_cast<double>(i);
-            const Pose2D base_point = compose(lidar_in_base_, Pose2D{range * std::cos(angle), range * std::sin(angle), 0.0});
-            points.emplace_back(base_point.x, base_point.y);
+            points.emplace_back(lidar_position_ + lidar_rotation_ * Eigen::Vector2d(range * std::cos(angle), range * std::sin(angle)));
         }
         if (points.size() < 30)
         {
@@ -157,7 +159,7 @@ private:
         }
 
         const Pose2D pose_odom = toPose2D(odom_to_base);
-        const SlamResult result = slam_->process(points, Eigen::Vector2d(lidar_in_base_.x, lidar_in_base_.y), pose_odom);
+        const SlamResult result = slam_->process(points, lidar_position_, pose_odom);
         publishLocalCostmap(msg->header.stamp, points, pose_odom);
         ++scan_count_;
         matched_count_ += result.matched ? 1 : 0;
@@ -282,7 +284,8 @@ private:
     rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr save_srv_;
     rclcpp::TimerBase::SharedPtr tf_timer_, map_timer_, stats_timer_;
 
-    Pose2D lidar_in_base_;
+    Eigen::Matrix2d lidar_rotation_ = Eigen::Matrix2d::Identity();
+    Eigen::Vector2d lidar_position_ = Eigen::Vector2d::Zero();
     bool lidar_ready_ = false;
     size_t scan_count_ = 0;
     size_t matched_count_ = 0;

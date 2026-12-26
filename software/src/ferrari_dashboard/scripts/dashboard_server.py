@@ -151,14 +151,15 @@ class DashboardNode(Node):
         scan = self.latest_scan
         laser = self.lookup(frame, "lidar_link") if scan is not None and transform is not None else None
         if scan is not None and laser is not None:
-            lyaw = yaw_of(laser.rotation)
-            c, s = math.cos(lyaw), math.sin(lyaw)
+            q = laser.rotation
+            r00, r01 = 1.0 - 2.0 * (q.y * q.y + q.z * q.z), 2.0 * (q.x * q.y - q.z * q.w)
+            r10, r11 = 2.0 * (q.x * q.y + q.z * q.w), 1.0 - 2.0 * (q.x * q.x + q.z * q.z)
             for i in range(0, len(scan.ranges), 2):
                 r = scan.ranges[i]
                 if math.isfinite(r) and scan.range_min < r < scan.range_max:
                     a = scan.angle_min + i * scan.angle_increment
                     px, py = r * math.cos(a), r * math.sin(a)
-                    scan_points.append([round(laser.translation.x + c * px - s * py, 2), round(laser.translation.y + s * px + c * py, 2)])
+                    scan_points.append([round(laser.translation.x + r00 * px + r01 * py, 2), round(laser.translation.y + r10 * px + r11 * py, 2)])
 
         with self.lock:
             self.state["pose"] = pose
