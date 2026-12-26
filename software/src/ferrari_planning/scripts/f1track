@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+
+import argparse
+import csv
+import math
+import os
+import signal
+import sys
+import threading
+
+import rclpy
+from ament_index_python.packages import get_package_share_directory
+from geometry_msgs.msg import PoseStamped
+from nav_msgs.msg import Path
+from rclpy.duration import Duration
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.signals import SignalHandlerOptions
+from rclpy.utilities import remove_ros_args
+
+
+def raceline_file(tracks_dir, name):
+    return os.path.join(tracks_dir, name, f"{name}_raceline.csv")
+
+
+def available_tracks(tracks_dir):
+    return sorted(
+        name
+        for name in os.listdir(tracks_dir)
+        if os.path.isfile(raceline_file(tracks_dir, name))
+    )
+
+
+def find_track(tracks, choice):
+    choice = choice.strip()
+    if choice.isdigit() and 1 <= int(choice) <= len(tracks):
+        return tracks[int(choice) - 1]
+    return next((name for name in tracks if name.lower() == choice.lower()), None)
+
+
+def ask_track(tracks):
+    for number, name in enumerate(tracks, start=1):
+        print(f"{number:3d}  {name}")
+    if not sys.stdin.isatty():
+        return None
+    while True:
+        choice = input("Track (number or name): ")
+        track = find_track(tracks, choice)
+        if track:
+            return track
+        print(f"Unknown track: {choice}")
+
+
+def load_raceline(path, scale):
+    poses = []
+    with open(path) as file:
+        for row in csv.reader(file, delimiter=";"):
+            if not row or row[0].startswith("#"):
+                continue
+            pose = PoseStamped()
+            pose.header.frame_id = "odom"
+            pose.pose.position.x = float(row[1]) / scale
+            pose.pose.position.y = float(row[2]) / scale
+            yaw = float(row[3])
+            pose.pose.orientation.z = math.sin(yaw / 2.0)
+            pose.pose.orientation.w = math.cos(yaw / 2.0)
+            poses.append(pose)
+    return poses
+
+
+class F1TrackNode(Node):
+    def __init__(self):
+        super().__init__("f1track_node", namespace="planning")
+        latched = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
+        self.publisher = self.create_publisher(Path, "global_path", latched)
+
+    def publish(self, poses):
+        msg = Path()
+        msg.header.frame_id = "odom"
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.poses = poses
+        self.publisher.publish(msg)
+        self.publisher.wait_for_all_acked(Duration(seconds=1.0))
+
+
+def main():
+    tracks_dir = os.path.join(
+        get_package_share_directory("ferrari_planning"), "f1tenth_racetracks"
+    )
+    parser = argparse.ArgumentParser(
+        prog="f1track",
+        description="Publish an F1TENTH raceline as the global path.",
+    )
+    parser.add_argument("track", nargs="?", help="track name, asked when omitted")
+    parser.add_argument(
+        "--scale", type=float, default=12.0, help="track is shrunk by this factor"
+    )
+    args = parser.parse_args(remove_ros_args(sys.argv)[1:])
+
+    tracks = available_tracks(tracks_dir)
+    try:
+        track = find_track(tracks, args.track) if args.track else ask_track(tracks)
+    except (KeyboardInterrupt, EOFError):
+        return
+    if not track:
+        sys.exit(f"Choose one of: {', '.join(tracks)}")
+
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    node = F1TrackNode()
+    stop = threading.Event()
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, lambda *_: stop.set())
+    poses = load_raceline(raceline_file(tracks_dir, track), args.scale)
+    node.publish(poses)
+    node.get_logger().info(
+        f"{track} published with {len(poses)} points, Ctrl+C removes it"
+    )
+    stop.wait()
+    node.publish([])
+    node.destroy_node()
+    rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

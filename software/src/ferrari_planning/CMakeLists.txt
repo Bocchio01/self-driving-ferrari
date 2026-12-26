@@ -98,7 +98,7 @@ install(TARGETS
 )
 
 install(PROGRAMS
-    scripts/mock_global_planner.py
+    scripts/f1track
     scripts/visualizer.py
     DESTINATION lib/${PROJECT_NAME}
 )
