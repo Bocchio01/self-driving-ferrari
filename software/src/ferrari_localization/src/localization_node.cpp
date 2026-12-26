@@ -2,14 +2,18 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 
+#include <Eigen/Geometry>
 #include <geometry_msgs/msg/pose_array.hpp>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/imu.hpp>
+#include <tf2_ros/buffer.hpp>
 #include <tf2_ros/transform_broadcaster.hpp>
+#include <tf2_ros/transform_listener.hpp>
 
 #include "ferrari_localization/msg/filter_state.hpp"
 #include "ferrari_localization/state_estimator.hpp"
@@ -68,7 +72,10 @@ public:
             tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
         }
 
-        imu_sub_ = this->create_subscription<sensor_msgs::msg::Imu>("imu", 20, std::bind(&LocalizationNode::imuCallback, this, std::placeholders::_1));
+        tf_buffer_ = std::make_unique<tf2_ros::Buffer>(this->get_clock());
+        tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_, true, true);
+
+        imu_sub_ = this->create_subscription<sensor_msgs::msg::Imu>("imu", rclcpp::SensorDataQoS(), std::bind(&LocalizationNode::imuCallback, this, std::placeholders::_1));
         wheel_odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>("wheel_odom", 20, std::bind(&LocalizationNode::wheelOdomCallback, this, std::placeholders::_1));
         timer_ = this->create_wall_timer(std::chrono::duration<double>(1.0 / rate_hz), std::bind(&LocalizationNode::step, this));
     }
@@ -95,12 +102,13 @@ private:
 
     void imuCallback(const sensor_msgs::msg::Imu::SharedPtr msg)
     {
-        if (!started_)
+        if (!started_ || !lookupImuRotation(msg->header.frame_id))
         {
             return;
         }
 
-        const double gyro_z = msg->angular_velocity.z;
+        const auto &rate = msg->angular_velocity;
+        const double gyro_z = (*imu_rotation_ * Eigen::Vector3d(rate.x, rate.y, rate.z)).z();
         measured_gyro_z_ = gyro_z;
         const bool wheel_fresh = (this->now() - last_wheel_time_).seconds() < wheel_timeout_;
         if (wheel_fresh && std::abs(last_wheel_speed_) < standstill_speed_)
@@ -111,6 +119,23 @@ private:
         {
             estimator_->updateGyro(gyro_z, gyro_variance_);
         }
+    }
+
+    bool lookupImuRotation(const std::string &imu_frame)
+    {
+        if (!imu_rotation_)
+        {
+            try
+            {
+                const auto q = tf_buffer_->lookupTransform(base_frame_, imu_frame, tf2::TimePointZero).transform.rotation;
+                imu_rotation_ = Eigen::Quaterniond(q.w, q.x, q.y, q.z).toRotationMatrix();
+            }
+            catch (const tf2::TransformException &e)
+            {
+                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "IMU ignored: %s", e.what());
+            }
+        }
+        return imu_rotation_.has_value();
     }
 
     void wheelOdomCallback(const nav_msgs::msg::Odometry::SharedPtr msg)
@@ -242,6 +267,9 @@ private:
 
     std::unique_ptr<StateEstimator> estimator_;
     std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
+    std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
+    std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
+    std::optional<Eigen::Matrix3d> imu_rotation_;
     rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
     rclcpp::Publisher<ferrari_localization::msg::FilterState>::SharedPtr state_pub_;
     rclcpp::Publisher<geometry_msgs::msg::PoseArray>::SharedPtr particles_pub_;

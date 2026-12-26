@@ -30,7 +30,7 @@ def generate_launch_description():
         parameters=[config, {"filter": filter_type}],
         remappings=[
             ("wheel_odom", "/vehicle/odom"),
-            ("imu", "/vehicle/imu"),
+            ("imu", "/vehicle/imu_raw"),
         ],
         condition=IfCondition(PythonExpression(["'", platform, "' == 'onboard'"])),
     )
