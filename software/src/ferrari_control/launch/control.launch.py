@@ -11,11 +11,14 @@ def generate_launch_description():
     platform = LaunchConfiguration("platform")
     vehicle_config_arg = DeclareLaunchArgument("vehicle_config")
     vehicle_config = LaunchConfiguration("vehicle_config")
-
     joy_timeout_arg = DeclareLaunchArgument(
         "joy_timeout_s",
         default_value=PythonExpression(
-            ["0.0 if '", LaunchConfiguration("sim", default="false"), "' == 'true' else 0.5"]
+            [
+                "0.0 if '",
+                LaunchConfiguration("sim", default="false"),
+                "' == 'true' else 0.5",
+            ]
         ),
     )
 
@@ -50,8 +53,8 @@ def generate_launch_description():
             {
                 "steering_axis": 0,
                 "speed_axis": 4,
-                "switch_controller_button": 7,
-                "toggle_actuators_button": 9,
+                "switch_controller_button": 8,
+                "toggle_actuators_button": 7,
                 "invert_steering": False,
                 "invert_speed": False,
             },
@@ -223,7 +226,7 @@ def generate_launch_description():
             lateral_pure_pursuit_controller_node,
             longitudinal_pid_controller_node,
             controller_multiplexer_node,
-            controller_visualizer_node,
+            # controller_visualizer_node,
             tracking_monitor_node,
         ]
     )
