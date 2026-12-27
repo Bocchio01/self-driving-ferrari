@@ -93,14 +93,12 @@ def generate_launch_description():
         parameters=[
             vehicle_config,
             {
-                "prediction_horizon": 10,
+                "prediction_horizon": 20,
                 "control_horizon": 5,
-                "Q": [100.0, 10.0],
-                "QN": [100.0, 30.0],
-                "R": [1.0],
-                "S": [0.0],  # ??
-                "state_min": [-0.5, -1.57],
-                "state_max": [+0.5, +1.57],
+                "Q": [30.0, 5.0],
+                "QN": [30.0, 10.0],
+                "R": [2.0],
+                "S": [5.0],
             },
         ],
     )
