@@ -116,7 +116,7 @@ void LocalPlannerNode::publishLocalPath()
 {
     if (global_path_.poses.empty())
     {
-        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Global path is empty. Cannot compute local path.");
+        RCLCPP_DEBUG_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Global path is empty. Cannot compute local path.");
         return;
     }
 
@@ -170,7 +170,7 @@ void LocalPlannerNode::updateClosestIndex()
     // Fallback if the car is lost (e.g., spawned elsewhere or window lagged behind)
     if (min_distance > fallback_distance)
     {
-        RCLCPP_WARN(this->get_logger(), "Vehicle lost from local window. Triggering global search.");
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Vehicle lost from local window. Triggering global search.");
         min_distance = std::numeric_limits<double>::max();
         for (std::size_t i = 0; i < global_path_.poses.size(); ++i)
         {

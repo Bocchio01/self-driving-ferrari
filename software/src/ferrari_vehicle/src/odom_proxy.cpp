@@ -39,6 +39,8 @@ private:
 
     void odom_lite_callback(const ferrari_vehicle::msg::OdomLite::SharedPtr msg)
     {
+        RCLCPP_INFO_ONCE(this->get_logger(), "Vehicle connected");
+
         nav_msgs::msg::Odometry odom;
         odom.header = msg->header;
         odom.child_frame_id = msg->child_frame_id;

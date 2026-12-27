@@ -128,7 +128,7 @@ private:
             }
             catch (const tf2::TransformException &e)
             {
-                RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "Waiting for %s -> %s: %s", base_frame_.c_str(), lidar_frame_.c_str(), e.what());
+                RCLCPP_WARN_SKIPFIRST_THROTTLE(get_logger(), *get_clock(), 3000, "Waiting for %s -> %s: %s", base_frame_.c_str(), lidar_frame_.c_str(), e.what());
                 return;
             }
         }
@@ -194,7 +194,7 @@ private:
         score_sum_ += result.score;
         if (result.loop_closed)
         {
-            RCLCPP_INFO(get_logger(), "Loop closed: map corrected, car moved by %.2f m", result.loop_correction);
+            RCLCPP_DEBUG(get_logger(), "Loop closed: map corrected, car moved by %.2f m", result.loop_correction);
         }
         if (result.lost && !lost_)
         {
@@ -203,7 +203,7 @@ private:
         }
         else if (result.relocalized || (lost_ && !result.lost && !result.suspect))
         {
-            RCLCPP_INFO(get_logger(), "Localization recovered%s", result.relocalized ? " by relocalization" : "");
+            RCLCPP_DEBUG(get_logger(), "Localization recovered%s", result.relocalized ? " by relocalization" : "");
             lost_ = false;
         }
     }
@@ -321,7 +321,7 @@ private:
         {
             return;
         }
-        RCLCPP_INFO(get_logger(), "slam: %lu scans, %.0f%% matched, mean score %.2f, %lu keyframes, %lu scans without exact odometry stamp", static_cast<unsigned long>(scan_count_),
+        RCLCPP_DEBUG(get_logger(), "slam: %lu scans, %.0f%% matched, mean score %.2f, %lu keyframes, %lu scans without exact odometry stamp", static_cast<unsigned long>(scan_count_),
                     100.0 * matched_count_ / scan_count_, score_sum_ / scan_count_, static_cast<unsigned long>(slam_->keyframeCount()), static_cast<unsigned long>(stale_odometry_count_));
     }
 

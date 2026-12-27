@@ -45,6 +45,7 @@ def generate_launch_description():
         name="robot_state_publisher",
         namespace="description",
         parameters=[{"robot_description": robot_description}],
+        ros_arguments=["--log-level", "warn"],
         condition=is_onboard,
     )
 
@@ -66,6 +67,7 @@ def generate_launch_description():
         name="rviz2",
         namespace="description",
         arguments=["-d", rviz_config_file],
+        ros_arguments=["--log-level", "warn"],
         condition=is_ground,
     )
 

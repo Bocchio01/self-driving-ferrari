@@ -85,7 +85,7 @@ void JoypadControllerNode::requestToggleActuators() const
             try
             {
                 if (future.get()->success)
-                    RCLCPP_INFO(this->get_logger(), "Successfully toggled vehicle engagement");
+                    RCLCPP_DEBUG(this->get_logger(), "Successfully toggled vehicle engagement");
             }
             catch (const std::exception &e)
             {
@@ -110,7 +110,7 @@ void JoypadControllerNode::requestSwitchController() const
             try
             {
                 if (future.get()->success)
-                    RCLCPP_INFO(this->get_logger(), "Successfully switched controller");
+                    RCLCPP_DEBUG(this->get_logger(), "Successfully switched controller");
             }
             catch (const std::exception &e)
             {

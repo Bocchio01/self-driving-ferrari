@@ -119,7 +119,7 @@ private:
         goal_ = PlannerPose{in_map.pose.position.x, in_map.pose.position.y, yawOf(in_map.pose.orientation)};
         failures_ = 0;
         path_.clear();
-        RCLCPP_INFO(get_logger(), "New goal (%.2f, %.2f) in %s", goal_->x, goal_->y, map_frame_.c_str());
+        RCLCPP_DEBUG(get_logger(), "New goal (%.2f, %.2f) in %s", goal_->x, goal_->y, map_frame_.c_str());
         plan();
     }
 
@@ -194,7 +194,7 @@ private:
         const bool yaw_reached = !params_.use_goal_yaw || std::abs(std::remainder(start.yaw - goal_->yaw, 2.0 * M_PI)) <= params_.goal_yaw_tolerance;
         if (std::hypot(start.x - goal_->x, start.y - goal_->y) <= params_.goal_tolerance && yaw_reached)
         {
-            RCLCPP_INFO(get_logger(), "Goal reached");
+            RCLCPP_DEBUG(get_logger(), "Goal reached");
             goal_.reset();
             path_.clear();
             return;
@@ -226,7 +226,7 @@ private:
         {
             ++failures_;
             path_.clear();
-            RCLCPP_WARN(get_logger(), "No path to the goal (%d expansions, %.0f ms)", result.expansions, ms);
+            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "No path to the goal (%d expansions, %.0f ms)", result.expansions, ms);
             if (failures_ >= max_failures_)
             {
                 publishPath({});

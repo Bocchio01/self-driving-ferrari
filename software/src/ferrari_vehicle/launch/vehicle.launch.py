@@ -48,7 +48,7 @@ def generate_launch_description():
             ),
             "-b",
             "1000000",
-            "-v4",
+            "-v3",
         ],
         output="screen",
         emulate_tty=True,

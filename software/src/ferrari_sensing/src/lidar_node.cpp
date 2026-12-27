@@ -186,7 +186,7 @@ private:
 
     void reportStatistics()
     {
-        RCLCPP_INFO(get_logger(), "lidar: %lu scans, %lu packets, %lu crc errors, %lu bytes discarded",
+        RCLCPP_DEBUG(get_logger(), "lidar: %lu scans, %lu packets, %lu crc errors, %lu bytes discarded",
                     static_cast<unsigned long>(published_scans_.load()), static_cast<unsigned long>(parser_.packetCount()),
                     static_cast<unsigned long>(parser_.crcErrorCount()), static_cast<unsigned long>(parser_.discardedBytes()));
     }

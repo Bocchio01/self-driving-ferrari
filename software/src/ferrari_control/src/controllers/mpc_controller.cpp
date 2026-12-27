@@ -253,7 +253,7 @@ rcl_interfaces::msg::SetParametersResult MpcControllerNode::onParamsChanged(cons
         Eigen::VectorXd S = Eigen::Map<Eigen::VectorXd>(s_param.data(), s_param.size());
 
         mpc_solver_->setCosts(Q, R, QN, S);
-        RCLCPP_INFO(this->get_logger(), "MPC cost parameters updated dynamically.");
+        RCLCPP_DEBUG(this->get_logger(), "MPC cost parameters updated dynamically.");
     }
 
     return result;

@@ -48,7 +48,7 @@ CameraNode::CameraNode() : Node("camera_node")
     pipeline += "videoconvert ! video/x-raw, format=BGR ! ";
     pipeline += "appsink drop=true";
 
-    RCLCPP_INFO(this->get_logger(), "GStreamer pipeline: %s", pipeline.c_str());
+    RCLCPP_DEBUG(this->get_logger(), "GStreamer pipeline: %s", pipeline.c_str());
 
     // Open camera
     cap_.open(pipeline, cv::CAP_GSTREAMER);
@@ -75,7 +75,7 @@ CameraNode::~CameraNode()
     {
         cap_.release();
     }
-    RCLCPP_INFO(this->get_logger(), "Camera released");
+    RCLCPP_DEBUG(this->get_logger(), "Camera released");
 }
 
 void CameraNode::cameraAcquisitionLoop()
@@ -89,7 +89,7 @@ void CameraNode::cameraAcquisitionLoop()
     return_code = cap_.read(frame);
     if (!return_code || frame.empty())
     {
-        RCLCPP_WARN(this->get_logger(), "Failed to read frame from camera");
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Failed to read frame from camera");
         return;
     }
 
@@ -97,7 +97,7 @@ void CameraNode::cameraAcquisitionLoop()
     return_code = cv::imencode(".jpg", frame, jpeg_buffer, encode_params);
     if (!return_code)
     {
-        RCLCPP_WARN(this->get_logger(), "Failed to encode frame to JPEG");
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Failed to encode frame to JPEG");
         return;
     }
 

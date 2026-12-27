@@ -151,7 +151,7 @@ private:
             }
             catch (const tf2::TransformException &e)
             {
-                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "IMU ignored: %s", e.what());
+                RCLCPP_WARN_SKIPFIRST_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "IMU ignored: %s", e.what());
             }
         }
         return imu_rotation_.has_value();
@@ -170,7 +170,7 @@ private:
             }
             catch (const tf2::TransformException &e)
             {
-                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "Stall detection waiting: %s", e.what());
+                RCLCPP_WARN_SKIPFIRST_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "Stall detection waiting: %s", e.what());
                 return;
             }
         }
@@ -186,7 +186,7 @@ private:
         }
         else if (!stalled_ && was_stalled)
         {
-            RCLCPP_INFO(this->get_logger(), "Car moving again: wheel odometry restored");
+            RCLCPP_DEBUG(this->get_logger(), "Car moving again: wheel odometry restored");
         }
     }
 

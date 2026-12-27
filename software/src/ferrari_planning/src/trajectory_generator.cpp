@@ -31,7 +31,7 @@ void TrajectoryGeneratorNode::localPathCallback(const nav_msgs::msg::Path::Share
 {
     if (msg->poses.size() < 2)
     {
-        RCLCPP_WARN(this->get_logger(), "Received local path with less than 2 points. Cannot generate trajectory.");
+        RCLCPP_DEBUG(this->get_logger(), "Received local path with less than 2 points. Cannot generate trajectory.");
         return;
     }
 

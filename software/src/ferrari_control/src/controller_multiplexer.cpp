@@ -129,13 +129,13 @@ void ControllerMultiplexerNode::requestTransition(const std::string &node_name, 
             {
                 rt.state = LifecycleState::ACTIVE;
                 subscribeController(rt);
-                RCLCPP_INFO(this->get_logger(), "Controller '%s' active", node_name.c_str());
+                RCLCPP_DEBUG(this->get_logger(), "Controller '%s' active", node_name.c_str());
             }
             else if (transition_id == Transition::TRANSITION_DEACTIVATE)
             {
                 rt.state = LifecycleState::INACTIVE;
                 rt.sub.reset();
-                RCLCPP_INFO(this->get_logger(), "Controller '%s' deactivated", node_name.c_str());
+                RCLCPP_DEBUG(this->get_logger(), "Controller '%s' deactivated", node_name.c_str());
             }
         });
 }
@@ -164,7 +164,7 @@ void ControllerMultiplexerNode::reconcileControllers()
 
         if (rt.state == LifecycleState::UNAVAILABLE)
         {
-            RCLCPP_INFO(this->get_logger(), "Controller '%s' came online", name.c_str());
+            RCLCPP_DEBUG(this->get_logger(), "Controller '%s' came online", name.c_str());
             rt.state = LifecycleState::UNCONFIGURED;
         }
 
@@ -226,7 +226,7 @@ void ControllerMultiplexerNode::handleSwitchController(
     response->success = true;
     response->message = "Requested mode " + modes_[current_mode_idx_].name +
                         " — controllers will come up as they become available";
-    RCLCPP_INFO(this->get_logger(), "%s", response->message.c_str());
+    RCLCPP_DEBUG(this->get_logger(), "%s", response->message.c_str());
     // Actual activation/deactivation happens on the next reconcileControllers() tick.
 }
 

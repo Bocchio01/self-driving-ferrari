@@ -201,7 +201,7 @@ rcl_interfaces::msg::SetParametersResult LateralMpcControllerNode::onParamsChang
         Eigen::VectorXd S = Eigen::Map<Eigen::VectorXd>(s_param.data(), s_param.size());
 
         mpc_solver_->setCosts(Q, R, QN, S);
-        RCLCPP_INFO(this->get_logger(), "Lateral MPC cost parameters updated dynamically.");
+        RCLCPP_DEBUG(this->get_logger(), "Lateral MPC cost parameters updated dynamically.");
     }
 
     return result;

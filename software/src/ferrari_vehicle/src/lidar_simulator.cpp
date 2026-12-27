@@ -127,7 +127,7 @@ private:
             }
             catch (const tf2::TransformException &e)
             {
-                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "No scan: %s", e.what());
+                RCLCPP_WARN_SKIPFIRST_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "No scan: %s", e.what());
             }
         }
         return lidar_in_base_.has_value();
@@ -137,7 +137,7 @@ private:
     {
         if (!has_world_)
         {
-            RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "No scan: waiting for the world markers");
+            RCLCPP_WARN_SKIPFIRST_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "No scan: waiting for the world markers");
             return;
         }
         if (!has_pose_ || !lookupLidarPose())
