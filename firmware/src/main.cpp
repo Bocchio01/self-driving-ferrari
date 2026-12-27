@@ -19,6 +19,7 @@
 #include "network/publishers/imu.hpp"
 
 #define CRASH_THRESHOLD powf(2.5, 2) // (2.5G)^2 Threshold for triggering a crash event
+#define CONTROL_LOOP_IRQ_PRIORITY 208
 
 // Vehicle
 vehicle::Vehicle<vehicle::kinematics::Ackermann> ferrari;
@@ -42,8 +43,8 @@ PublisherImu publisher_imu(imu, 50.0f);
 // Hardware Timer
 IntervalTimer control_loop_timer;
 
-// High-priority control loop
 void controlLoop();
+void triggerControlLoop();
 
 // Helper functions to shift the feedback from the rotary encoder to the center of the rear axle, given that the encoder is mounted on the left wheel.
 float feedbackAngularVelocity();
@@ -80,12 +81,10 @@ void setup()
     network.bindVehicle(ferrari);
     network.configure(Serial1, 1000000, "ferrari_node", RCUTILS_LOG_SEVERITY_INFO);
 
-    // Timer Setup
-    // CRITICAL: On Teensy, higher numbers mean LOWER priority.
-    // We set this to 150 so it is a lower priority than the I2C (Wire) interrupts.
-    // If this timer was higher priority than I2C, imu.update() would freeze the board forever.
-    control_loop_timer.priority(150);
-    control_loop_timer.begin(controlLoop, static_cast<unsigned long>(1000000 / vehicle::configs::Actuators::LOOP_RATE));
+    attachInterruptVector(IRQ_SOFTWARE, controlLoop);
+    NVIC_SET_PRIORITY(IRQ_SOFTWARE, CONTROL_LOOP_IRQ_PRIORITY);
+    NVIC_ENABLE_IRQ(IRQ_SOFTWARE);
+    control_loop_timer.begin(triggerControlLoop, static_cast<unsigned long>(1000000 / vehicle::configs::Actuators::LOOP_RATE));
 }
 
 void loop()
@@ -97,6 +96,11 @@ void loop()
         publisher_odometry.publish();
         publisher_imu.publish();
     }
+}
+
+void triggerControlLoop()
+{
+    NVIC_SET_PENDING(IRQ_SOFTWARE);
 }
 
 /**

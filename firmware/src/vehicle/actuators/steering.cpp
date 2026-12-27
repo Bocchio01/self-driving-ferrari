@@ -34,6 +34,7 @@ bool Steering::disarm()
 {
     this->is_armed = false;
     this->detach();
+    digitalWrite(this->pin_signal, LOW);
 
     return true;
 }
