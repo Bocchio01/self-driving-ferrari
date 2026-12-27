@@ -60,4 +60,6 @@ namespace ferrari_control::trajectory_utils
 
     double velocityAhead(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose, double distance);
 
+    double pathCurvature(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose, double preview);
+
 } // namespace ferrari_control::trajectory_utils

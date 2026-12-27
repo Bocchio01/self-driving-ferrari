@@ -323,6 +323,42 @@ namespace ferrari_control::trajectory_utils
         return points.back().velocity.linear.x;
     }
 
+    double pathCurvature(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose, double preview)
+    {
+        const auto &points = trajectory.points;
+        if (points.size() < 2)
+        {
+            return 0.0;
+        }
+
+        size_t nearest = 0;
+        double min_distance = std::numeric_limits<double>::max();
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            const double offset = std::hypot(pose.position.x - points[i].pose.position.x, pose.position.y - points[i].pose.position.y);
+            if (offset < min_distance)
+            {
+                min_distance = offset;
+                nearest = i;
+            }
+        }
+        nearest = std::min(nearest, points.size() - 2);
+
+        double length = 0.0;
+        double turn = 0.0;
+        for (size_t i = nearest; i + 1 < points.size() && length < preview; ++i)
+        {
+            length += std::hypot(points[i + 1].pose.position.x - points[i].pose.position.x,
+                                 points[i + 1].pose.position.y - points[i].pose.position.y);
+            turn += normalizeAngle(getYawFromPose(points[i + 1].pose) - getYawFromPose(points[i].pose));
+        }
+        if (length < 1e-3)
+        {
+            return 0.0;
+        }
+        return (isReversing(trajectory) ? -turn : turn) / length;
+    }
+
     double integrateSpeedCommand(double command, double measured, double acceleration, double dt, double max_lead)
     {
         return std::clamp(command + acceleration * dt, measured - max_lead, measured + max_lead);

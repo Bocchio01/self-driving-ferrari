@@ -179,3 +179,23 @@ TEST(VelocityAhead, ReadsTheProfileFurtherAlongThePath)
     EXPECT_NEAR(utils::velocityAhead(trajectory, makePose(0.2, 0.0, 0.0), 1.0), 0.0, 1e-9);
     EXPECT_NEAR(utils::velocityAhead(trajectory, makePose(0.6, 0.0, 0.0), 0.0), 0.0, 1e-9);
 }
+
+TEST(PathCurvature, IsSignedWithRespectToTheHeadingInBothDirections)
+{
+    ferrari_planning::msg::Trajectory forward, backward;
+    for (int i = 0; i < 10; ++i)
+    {
+        const double yaw = 0.05 * i / 0.5;
+        ferrari_planning::msg::TrajectoryPoint point;
+        point.pose = makePose(0.5 * std::sin(yaw), 0.5 * (1.0 - std::cos(yaw)), yaw);
+        point.velocity.linear.x = 0.4;
+        forward.points.push_back(point);
+        point.pose = makePose(-0.5 * std::sin(yaw), 0.5 * (1.0 - std::cos(yaw)), -yaw);
+        point.velocity.linear.x = -0.4;
+        backward.points.push_back(point);
+    }
+
+    EXPECT_NEAR(utils::pathCurvature(forward, makePose(0.0, 0.0, 0.0), 0.2), 2.0, 1e-2);
+    EXPECT_NEAR(utils::pathCurvature(backward, makePose(0.0, 0.0, 0.0), 0.2), 2.0, 1e-2);
+    EXPECT_NEAR(utils::pathCurvature(makeStraightTrajectory(5, 0.1, 0.8), makePose(0.1, 0.0, 0.0), 0.2), 0.0, 1e-9);
+}
