@@ -430,6 +430,7 @@ namespace
         SlamParams params;
         params.loop.enabled = loop_closure;
         params.relocalization = false;
+        params.map_inlier_ratio = 0.0;
         SlamCore slam(params);
 
         Pose2D truth{-4.0, -4.25, 0.0}, odom;
@@ -496,4 +497,33 @@ TEST(SlamCore, ClosesALoopAndRemovesTheAccumulatedDrift)
     EXPECT_GT(closed.loops, 0u);
     EXPECT_LT(closed.final_error, 0.15);
     EXPECT_LT(closed.final_error, 0.5 * open.final_error);
+}
+
+TEST(Deskew, TimesEachBeamByTheClockwiseSweepOfTheSensor)
+{
+    EXPECT_NEAR(sweepFraction(0.0), 0.0, 1e-12);
+    EXPECT_NEAR(sweepFraction(-M_PI / 2.0), 0.25, 1e-12);
+    EXPECT_NEAR(sweepFraction(-M_PI), 0.5, 1e-12);
+    EXPECT_NEAR(sweepFraction(M_PI / 2.0), 0.75, 1e-12);
+}
+
+TEST(SlamCore, DoesNotDrawAScanThatOnlyPartlyAgreesWithTheMap)
+{
+    auto world = hallWorld();
+    SlamCore slam{SlamParams()};
+    buildMap(slam, world);
+    const size_t keyframes = slam.keyframeCount();
+
+    addRectangle(world, ellipse(0.3).x - 1.0, ellipse(0.3).y, 0.6, 0.6);
+    std::mt19937 rng(5);
+    const Pose2D start = ellipse(0.0);
+    size_t partial = 0;
+    for (int k = 0; k < 10; ++k)
+    {
+        const Pose2D truth = ellipse(0.3 + 0.02 * k);
+        const SlamResult step = slam.process(simulateScan(world, truth, rng), kLidarInBase, compose(inverse(start), truth));
+        partial += step.inlier_ratio < 0.9 && !step.suspect ? 1 : 0;
+    }
+    EXPECT_GT(partial, 0u);
+    EXPECT_LE(slam.keyframeCount() - keyframes, 10 - partial);
 }

@@ -27,6 +27,7 @@ namespace ferrari_mapping
         double lost_inlier_ratio = 0.5;
         int lost_scans = 5;
         int relocalize_interval = 5;
+        double map_inlier_ratio = 0.9;
         double accept_score = 0.5;
         double accept_inlier_ratio = 0.75;
         double accept_known_ratio = 0.6;

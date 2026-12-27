@@ -65,6 +65,8 @@ public:
         params.relocalization = this->declare_parameter<bool>("relocalization", params.relocalization);
         params.lost_inlier_ratio = this->declare_parameter<double>("lost_inlier_ratio", params.lost_inlier_ratio);
         params.lost_scans = static_cast<int>(this->declare_parameter<int>("lost_scans", params.lost_scans));
+        params.map_inlier_ratio = this->declare_parameter<double>("map_inlier_ratio", params.map_inlier_ratio);
+        deskew_ = this->declare_parameter<bool>("deskew", true);
         slam_ = std::make_unique<SlamCore>(params);
 
         InflationParams inflation;
@@ -150,6 +152,21 @@ private:
             }
         }
 
+        const Pose2D pose_odom = toPose2D(odom_to_base);
+        Pose2D sweep_motion;
+        if (deskew_ && msg->scan_time > 0.0f)
+        {
+            try
+            {
+                const rclcpp::Time end = rclcpp::Time(msg->header.stamp) + rclcpp::Duration::from_seconds(msg->scan_time);
+                sweep_motion = compose(inverse(pose_odom), toPose2D(tf_buffer_->lookupTransform(odom_frame_, base_frame_, end, tf2::durationFromSec(0.05))));
+            }
+            catch (const tf2::TransformException &e)
+            {
+                RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "Scan not motion compensated: %s", e.what());
+            }
+        }
+
         std::vector<Eigen::Vector2d> points;
         points.reserve(msg->ranges.size());
         for (size_t i = 0; i < msg->ranges.size(); ++i)
@@ -160,14 +177,16 @@ private:
                 continue;
             }
             const double angle = msg->angle_min + msg->angle_increment * static_cast<double>(i);
-            points.emplace_back(lidar_position_ + lidar_rotation_ * Eigen::Vector2d(range * std::cos(angle), range * std::sin(angle)));
+            const Eigen::Vector2d point = lidar_position_ + lidar_rotation_ * Eigen::Vector2d(range * std::cos(angle), range * std::sin(angle));
+            const double fraction = sweepFraction(angle);
+            const Pose2D moved = compose(Pose2D{fraction * sweep_motion.x, fraction * sweep_motion.y, fraction * sweep_motion.yaw}, Pose2D{point.x(), point.y(), 0.0});
+            points.emplace_back(moved.x, moved.y);
         }
         if (points.size() < 30)
         {
             return;
         }
 
-        const Pose2D pose_odom = toPose2D(odom_to_base);
         const SlamResult result = slam_->process(points, lidar_position_, pose_odom);
         publishLocalCostmap(msg->header.stamp, points, pose_odom);
         ++scan_count_;
@@ -182,7 +201,7 @@ private:
             RCLCPP_WARN(get_logger(), "Localization lost (%.0f%% of the known points agree with the map): searching", 100.0 * result.inlier_ratio);
             lost_ = true;
         }
-        else if (lost_ && !result.lost && !result.suspect)
+        else if (result.relocalized || (lost_ && !result.lost && !result.suspect))
         {
             RCLCPP_INFO(get_logger(), "Localization recovered%s", result.relocalized ? " by relocalization" : "");
             lost_ = false;
@@ -327,6 +346,7 @@ private:
     Eigen::Matrix2d lidar_rotation_ = Eigen::Matrix2d::Identity();
     Eigen::Vector2d lidar_position_ = Eigen::Vector2d::Zero();
     bool lidar_ready_ = false;
+    bool deskew_ = true;
     bool lost_ = false;
     size_t scan_count_ = 0;
     size_t matched_count_ = 0;

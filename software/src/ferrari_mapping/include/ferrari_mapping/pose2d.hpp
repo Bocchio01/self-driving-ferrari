@@ -27,4 +27,10 @@ namespace ferrari_mapping
         const double c = std::cos(a.yaw), s = std::sin(a.yaw);
         return {-(c * a.x + s * a.y), -(-s * a.x + c * a.y), normalizeAngle(-a.yaw)};
     }
+
+    inline double sweepFraction(double angle)
+    {
+        const double turned = std::fmod(-angle, 2.0 * M_PI);
+        return (turned < 0.0 ? turned + 2.0 * M_PI : turned) / (2.0 * M_PI);
+    }
 }

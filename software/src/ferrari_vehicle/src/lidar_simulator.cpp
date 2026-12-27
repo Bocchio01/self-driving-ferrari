@@ -156,7 +156,7 @@ private:
         scan.angle_min = static_cast<float>(-M_PI);
         scan.angle_increment = static_cast<float>(2.0 * M_PI / bins_);
         scan.angle_max = static_cast<float>(-M_PI + scan.angle_increment * (bins_ - 1));
-        scan.scan_time = 0.1f;
+        scan.scan_time = 0.0f;
         scan.range_min = static_cast<float>(range_min_);
         scan.range_max = static_cast<float>(range_max_);
         scan.ranges.resize(bins_);

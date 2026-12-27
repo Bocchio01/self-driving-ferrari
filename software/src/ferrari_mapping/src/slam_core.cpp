@@ -92,11 +92,8 @@ namespace ferrari_mapping
             result.score = match.score;
             result.matched = match.ok;
             const Pose2D candidate = match.ok ? match.pose : pose_map;
-            if (params_.relocalization)
-            {
-                result.inlier_ratio = assess(grid_, field_, points_base, candidate).inlier_ratio;
-                result.suspect = result.inlier_ratio < params_.lost_inlier_ratio;
-            }
+            result.inlier_ratio = assess(grid_, field_, points_base, candidate).inlier_ratio;
+            result.suspect = params_.relocalization && result.inlier_ratio < params_.lost_inlier_ratio;
             if (result.suspect)
             {
                 result.matched = false;
@@ -142,7 +139,7 @@ namespace ferrari_mapping
         if (params_.mapping)
         {
             const bool bootstrap = scans_ <= params_.bootstrap_scans && !has_map;
-            if (result.suspect)
+            if (result.suspect || (has_keyframe_ && !bootstrap && result.inlier_ratio < params_.map_inlier_ratio))
             {
                 integrate_now = false;
             }
