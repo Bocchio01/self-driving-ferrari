@@ -120,11 +120,13 @@ std::vector<Eigen::VectorXd> MpcControllerNode::buildReferenceTrajectory(
     }
 
     // 3. Map the generic TrajectoryPoints to this specific MPC's Eigen formulation
-    for (const auto &pt : horizon_points)
+    for (size_t k = 0; k < horizon_points.size(); ++k)
     {
+        const auto &pt = horizon_points[k];
         double raw_yaw_ref = tf2::getYaw(pt.pose.orientation);
         double yaw_ref = current_state.yaw + std::remainder(raw_yaw_ref - current_state.yaw, 2.0 * M_PI);
-        double v_ref = pt.velocity.linear.x;
+        const double ahead = std::abs(current_state.vx) * (speed_lookahead_time_ + k * control_period_.count());
+        double v_ref = ferrari_control::trajectory_utils::velocityAhead(trajectory, odom_.pose.pose, ahead);
 
         Eigen::VectorXd ref(6);
         ref << pt.pose.position.x, pt.pose.position.y, yaw_ref, v_ref, 0.0, 0.0;

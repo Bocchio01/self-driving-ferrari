@@ -58,4 +58,6 @@ namespace ferrari_control::trajectory_utils
 
     double integrateSpeedCommand(double command, double measured, double acceleration, double dt, double max_lead);
 
+    double velocityAhead(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose, double distance);
+
 } // namespace ferrari_control::trajectory_utils

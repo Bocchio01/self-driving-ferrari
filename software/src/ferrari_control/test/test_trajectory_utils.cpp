@@ -167,3 +167,15 @@ TEST(SpeedCommand, StaysWithinTheLeadOfTheMeasuredSpeed)
     EXPECT_NEAR(utils::integrateSpeedCommand(0.8, 0.2, 0.0, 0.02, 0.3), 0.5, 1e-9);
     EXPECT_NEAR(utils::integrateSpeedCommand(0.5, 0.5, -1.0, 0.02, 0.3), 0.48, 1e-9);
 }
+
+TEST(VelocityAhead, ReadsTheProfileFurtherAlongThePath)
+{
+    auto trajectory = makeStraightTrajectory(5, 0.1, 0.8);
+    trajectory.points.back().velocity.linear.x = 0.0;
+
+    EXPECT_NEAR(utils::velocityAhead(trajectory, makePose(0.1, 0.0, 0.0), 0.0), 0.8, 1e-9);
+    EXPECT_NEAR(utils::velocityAhead(trajectory, makePose(0.1, 0.02, 0.0), 0.25), 0.4, 1e-9);
+    EXPECT_NEAR(utils::velocityAhead(trajectory, makePose(0.35, 0.0, 0.0), 0.0), 0.4, 1e-9);
+    EXPECT_NEAR(utils::velocityAhead(trajectory, makePose(0.2, 0.0, 0.0), 1.0), 0.0, 1e-9);
+    EXPECT_NEAR(utils::velocityAhead(trajectory, makePose(0.6, 0.0, 0.0), 0.0), 0.0, 1e-9);
+}

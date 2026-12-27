@@ -58,6 +58,7 @@ protected:
 
     std::optional<double> speed_command_;
     double max_speed_lead_ = 0.3;
+    double speed_lookahead_time_ = 0.2;
 
     // Vehicle parameters
     double max_steering_angle_ = 0.3448;

@@ -280,6 +280,49 @@ namespace ferrari_control::trajectory_utils
         return local_target;
     }
 
+    double velocityAhead(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose, double distance)
+    {
+        const auto &points = trajectory.points;
+        if (points.empty())
+        {
+            return 0.0;
+        }
+
+        size_t nearest = 0;
+        double fraction = 0.0;
+        double min_distance = std::numeric_limits<double>::max();
+        for (size_t i = 0; i + 1 < points.size(); ++i)
+        {
+            const auto &a = points[i].pose.position;
+            const double dx = points[i + 1].pose.position.x - a.x;
+            const double dy = points[i + 1].pose.position.y - a.y;
+            const double length_sq = dx * dx + dy * dy;
+            const double along = length_sq > 1e-12 ? std::clamp(((pose.position.x - a.x) * dx + (pose.position.y - a.y) * dy) / length_sq, 0.0, 1.0) : 0.0;
+            const double offset = std::hypot(pose.position.x - a.x - along * dx, pose.position.y - a.y - along * dy);
+            if (offset < min_distance)
+            {
+                min_distance = offset;
+                nearest = i;
+                fraction = along;
+            }
+        }
+
+        for (size_t i = nearest; i + 1 < points.size(); ++i)
+        {
+            const double length = std::hypot(points[i + 1].pose.position.x - points[i].pose.position.x,
+                                             points[i + 1].pose.position.y - points[i].pose.position.y);
+            const double left = (1.0 - fraction) * length;
+            if (distance <= left && length > 1e-6)
+            {
+                const double at = fraction + distance / length;
+                return points[i].velocity.linear.x + at * (points[i + 1].velocity.linear.x - points[i].velocity.linear.x);
+            }
+            distance -= left;
+            fraction = 0.0;
+        }
+        return points.back().velocity.linear.x;
+    }
+
     double integrateSpeedCommand(double command, double measured, double acceleration, double dt, double max_lead)
     {
         return std::clamp(command + acceleration * dt, measured - max_lead, measured + max_lead);

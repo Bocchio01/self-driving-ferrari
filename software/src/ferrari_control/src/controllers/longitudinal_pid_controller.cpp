@@ -55,9 +55,7 @@ void LongitudinalPidControllerNode::computeControlCommand()
     // Extract current state
     double current_velocity = odom_.twist.twist.linear.x;
 
-    // Use spatial horizon to find the immediate reference point
-    auto horizon = ferrari_control::trajectory_utils::getTrajectoryHorizonBySpace(odom_.pose.pose, local_trajectory_, 2);
-    double target_velocity = horizon.points.empty() ? 0.0 : horizon.points.front().velocity.linear.x;
+    const double target_velocity = ferrari_control::trajectory_utils::velocityAhead(local_trajectory_, odom_.pose.pose, std::abs(current_velocity) * speed_lookahead_time_);
 
     double error = target_velocity - current_velocity;
 
