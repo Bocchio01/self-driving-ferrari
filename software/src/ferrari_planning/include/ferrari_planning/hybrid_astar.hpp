@@ -36,7 +36,7 @@ namespace ferrari_planning
         double output_spacing = 0.05;
         double start_clearance_radius = 0.4;
         bool allow_reverse = false;
-        double reverse_penalty = 2.0;
+        double reverse_penalty = 3.0;
         double switch_penalty = 0.5;
         int shot_extra_expansions = 500;
     };
