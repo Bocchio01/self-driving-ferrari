@@ -36,7 +36,7 @@ def generate_launch_description():
         remappings=[
             ("toggle_actuators", "/vehicle/toggle_actuators"),
         ],
-        condition=is_ground,
+        condition=is_onboard,
         parameters=[
             vehicle_config,
             {

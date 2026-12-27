@@ -25,6 +25,7 @@ ONBOARD_PACKAGES = [
     "ferrari_description",
     "ferrari_localization",
     "ferrari_mapping",
+    "ferrari_planning",
     "ferrari_vehicle",
 ]
 
@@ -32,7 +33,6 @@ GROUND_PACKAGES = [
     "ferrari_control",
     "ferrari_dashboard",
     "ferrari_description",
-    "ferrari_planning",
 ]
 
 

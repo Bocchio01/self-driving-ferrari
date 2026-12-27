@@ -17,6 +17,7 @@ PACKAGES = [
     "ferrari_description",
     "ferrari_localization",
     "ferrari_mapping",
+    "ferrari_planning",
     "ferrari_sensing",
     "ferrari_vehicle",
 ]

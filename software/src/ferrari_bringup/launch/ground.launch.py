@@ -14,7 +14,6 @@ PACKAGES = [
     "ferrari_control",
     "ferrari_dashboard",
     "ferrari_description",
-    "ferrari_planning",
 ]
 
 
