@@ -35,7 +35,9 @@ public:
 
         default_speed_variance_ = this->declare_parameter<double>("wheel_speed_variance", 0.0025);
         default_yaw_rate_variance_ = this->declare_parameter<double>("kinematic_yaw_rate_variance", 0.05);
-        gyro_variance_ = this->declare_parameter<double>("gyro_variance", 0.25);
+        gyro_variance_ = this->declare_parameter<double>("gyro_variance", 0.01);
+        gyro_still_threshold_ = this->declare_parameter<double>("gyro_still_threshold", 0.05);
+        kinematic_yaw_rate_gate_ = this->declare_parameter<double>("kinematic_yaw_rate_gate", 0.5);
         standstill_gyro_variance_ = this->declare_parameter<double>("standstill_gyro_variance", 1.0e-2);
         standstill_speed_ = this->declare_parameter<double>("standstill_speed", 0.02);
         max_predict_dt_ = this->declare_parameter<double>("max_predict_dt", 0.2);
@@ -125,8 +127,10 @@ private:
         const auto &rate = msg->angular_velocity;
         const double gyro_z = (*imu_rotation_ * Eigen::Vector3d(rate.x, rate.y, rate.z)).z();
         measured_gyro_z_ = gyro_z;
-        const bool wheel_fresh = (this->now() - last_wheel_time_).seconds() < wheel_timeout_;
-        if (wheel_fresh && std::abs(last_wheel_speed_) < standstill_speed_)
+        last_imu_time_ = this->now();
+        const bool wheel_fresh = (last_imu_time_ - last_wheel_time_).seconds() < wheel_timeout_;
+        const bool not_turning = std::abs(gyro_z - estimator_->estimate().state(GYRO_BIAS)) < gyro_still_threshold_;
+        if (wheel_fresh && std::abs(last_wheel_speed_) < standstill_speed_ && not_turning)
         {
             estimator_->updateGyroBias(gyro_z, standstill_gyro_variance_);
         }
@@ -235,7 +239,11 @@ private:
             return;
         }
         estimator_->updateWheelSpeed(last_wheel_speed_, speed_variance);
-        estimator_->updateKinematicYawRate(msg->twist.twist.angular.z, yaw_rate_variance);
+        const bool gyro_fresh = (now - last_imu_time_).seconds() < wheel_timeout_;
+        if (!gyro_fresh || std::abs(msg->twist.twist.angular.z - (measured_gyro_z_ - estimator_->estimate().state(GYRO_BIAS))) < kinematic_yaw_rate_gate_)
+        {
+            estimator_->updateKinematicYawRate(msg->twist.twist.angular.z, yaw_rate_variance);
+        }
     }
 
     void publish(const rclcpp::Time &stamp)
@@ -382,6 +390,8 @@ private:
     double default_yaw_rate_variance_ = 0.0;
     double gyro_variance_ = 0.0;
     double standstill_gyro_variance_ = 0.0;
+    double gyro_still_threshold_ = 0.0;
+    double kinematic_yaw_rate_gate_ = 0.0;
     double standstill_speed_ = 0.0;
     double max_predict_dt_ = 0.0;
     double wheel_timeout_ = 0.0;
@@ -390,6 +400,7 @@ private:
     rclcpp::TimerBase::SharedPtr timer_;
     rclcpp::Time last_step_time_{0, 0, RCL_ROS_TIME};
     rclcpp::Time last_wheel_time_{0, 0, RCL_ROS_TIME};
+    rclcpp::Time last_imu_time_{0, 0, RCL_ROS_TIME};
     double last_wheel_speed_ = 0.0;
     double measured_kinematic_yaw_rate_ = std::nan("");
     double measured_gyro_z_ = std::nan("");
