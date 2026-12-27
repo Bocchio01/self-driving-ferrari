@@ -50,8 +50,11 @@ LongitudinalPidControllerNode::on_activate(const rclcpp_lifecycle::State &state)
 void LongitudinalPidControllerNode::computeControlCommand()
 {
     std::lock_guard<std::mutex> lock(local_trajectory_mutex_);
-    if (local_trajectory_.points.empty() || !inputsFresh())
+    if (!is_active_ || local_trajectory_.points.empty() || !inputsFresh())
+    {
+        speed_command_.reset();
         return;
+    }
 
     // Extract current state
     double current_velocity = odom_.twist.twist.linear.x;
@@ -75,8 +78,13 @@ void LongitudinalPidControllerNode::computeControlCommand()
     }
 
     // Apply acceleration to compute the final speed command
-    double speed_cmd = current_velocity + (acceleration_cmd * control_period_.count());
-    speed_cmd = std::clamp(speed_cmd, -max_speed_, max_speed_);
+    double speed_cmd = 0.0;
+    if (std::abs(target_velocity) > 0.01)
+    {
+        speed_cmd = ferrari_control::trajectory_utils::integrateSpeedCommand(speed_command_.value_or(current_velocity), current_velocity, acceleration_cmd, control_period_.count(), max_speed_lead_);
+        speed_cmd = std::clamp(speed_cmd, -max_speed_, max_speed_);
+    }
+    speed_command_ = speed_cmd;
 
     ackermann_msgs::msg::AckermannDriveStamped cmd;
     cmd.header.stamp = this->now();

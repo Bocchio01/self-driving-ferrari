@@ -280,4 +280,9 @@ namespace ferrari_control::trajectory_utils
         return local_target;
     }
 
+    double integrateSpeedCommand(double command, double measured, double acceleration, double dt, double max_lead)
+    {
+        return std::clamp(command + acceleration * dt, measured - max_lead, measured + max_lead);
+    }
+
 } // namespace ferrari_control::trajectory_utils

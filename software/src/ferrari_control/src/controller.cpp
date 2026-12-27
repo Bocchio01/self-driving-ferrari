@@ -18,6 +18,7 @@ Controller::Controller(const std::string &cmd_pub_name, const std::string &node_
     wheel_thickness_ = this->declare_parameter<double>("wheel_thickness", 0.025);
 
     input_timeout_s_ = this->declare_parameter<double>("input_timeout_s", 0.5);
+    max_speed_lead_ = this->declare_parameter<double>("max_speed_lead", 0.3);
 
     double control_rate_hz_ = this->declare_parameter<double>("control_rate_hz", 50.0);
     control_period_ = std::chrono::duration<double>(1.0 / control_rate_hz_);

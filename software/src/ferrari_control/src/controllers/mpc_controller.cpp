@@ -137,7 +137,10 @@ std::vector<Eigen::VectorXd> MpcControllerNode::buildReferenceTrajectory(
 void MpcControllerNode::computeControlCommand()
 {
     if (!is_active_ || !inputsFresh())
+    {
+        speed_command_.reset();
         return;
+    }
 
     const dynamic_cartesian::State current_state = computeCartesianState(odom_);
     auto x0 = dynamic_cartesian::Model::toVector(current_state);
@@ -164,6 +167,7 @@ void MpcControllerNode::computeControlCommand()
     {
         RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "The dynamic MPC cannot drive in reverse, switch to a PID controller");
         last_cmd_ = {0.0, 0.0};
+        speed_command_.reset();
         publishCmd(ackermann_msgs::msg::AckermannDriveStamped());
         return;
     }
@@ -178,14 +182,23 @@ void MpcControllerNode::computeControlCommand()
         ackermann_msgs::msg::AckermannDriveStamped cmd_msg;
         cmd_msg.drive.acceleration = last_cmd_.acceleration;
         cmd_msg.drive.steering_angle = last_cmd_.steering_angle;
-        cmd_msg.drive.speed = std::clamp(current_state.vx + last_cmd_.acceleration * control_period_.count(),
-                                         0.0, max_speed_);
+        const bool stop = std::all_of(x_ref.begin(), x_ref.end(), [](const Eigen::VectorXd &ref)
+                                      { return std::abs(ref(3)) < 0.01; });
+        double speed_cmd = 0.0;
+        if (!stop)
+        {
+            speed_cmd = ferrari_control::trajectory_utils::integrateSpeedCommand(speed_command_.value_or(current_state.vx), current_state.vx, last_cmd_.acceleration, control_period_.count(), max_speed_lead_);
+            speed_cmd = std::clamp(speed_cmd, 0.0, max_speed_);
+        }
+        speed_command_ = speed_cmd;
+        cmd_msg.drive.speed = speed_cmd;
         publishCmd(cmd_msg);
     }
     else
     {
         RCLCPP_WARN(this->get_logger(), "Dynamic MPC infeasible! Sending emergency stop.");
         last_cmd_ = {-max_longitudinal_acceleration_, 0.0};
+        speed_command_.reset();
 
         ackermann_msgs::msg::AckermannDriveStamped cmd_msg;
         cmd_msg.drive.acceleration = -max_longitudinal_acceleration_;

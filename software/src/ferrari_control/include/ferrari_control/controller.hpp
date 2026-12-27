@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 
 #include <rclcpp_lifecycle/lifecycle_node.hpp>
@@ -54,6 +55,9 @@ protected:
     std::mutex local_trajectory_mutex_;
     ferrari_planning::msg::Trajectory local_trajectory_;
     nav_msgs::msg::Odometry odom_;
+
+    std::optional<double> speed_command_;
+    double max_speed_lead_ = 0.3;
 
     // Vehicle parameters
     double max_steering_angle_ = 0.3448;

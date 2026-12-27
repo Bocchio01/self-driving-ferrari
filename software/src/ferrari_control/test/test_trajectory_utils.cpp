@@ -150,3 +150,20 @@ TEST(TrajectoryUtils, TargetVelocityIsTakenFromNearestPoint)
     EXPECT_NEAR(utils::getTargetVelocity(traj, makePose(0.9, 0.0, 0.0)), 0.9, 1e-9);
     EXPECT_DOUBLE_EQ(utils::getTargetVelocity(Trajectory{}, makePose(0.0, 0.0, 0.0)), 0.0);
 }
+
+TEST(SpeedCommand, BuildsUpFromStandstillUntilTheLead)
+{
+    double command = 0.0;
+    for (int i = 0; i < 100; ++i)
+    {
+        command = utils::integrateSpeedCommand(command, 0.0, 0.8, 0.02, 0.3);
+    }
+    EXPECT_NEAR(command, 0.3, 1e-9);
+}
+
+TEST(SpeedCommand, StaysWithinTheLeadOfTheMeasuredSpeed)
+{
+    EXPECT_NEAR(utils::integrateSpeedCommand(0.0, 0.8, 0.0, 0.02, 0.3), 0.5, 1e-9);
+    EXPECT_NEAR(utils::integrateSpeedCommand(0.8, 0.2, 0.0, 0.02, 0.3), 0.5, 1e-9);
+    EXPECT_NEAR(utils::integrateSpeedCommand(0.5, 0.5, -1.0, 0.02, 0.3), 0.48, 1e-9);
+}
