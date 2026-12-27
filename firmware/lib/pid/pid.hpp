@@ -51,6 +51,8 @@ public:
         this->first_pass_ = true;
     }
 
+    void resetIntegral() { this->integral_ = 0.0; }
+
     void setGains(double kp = 0, double ki = 0, double kd = 0)
     {
         this->kp_ = kp;

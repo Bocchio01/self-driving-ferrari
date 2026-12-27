@@ -140,6 +140,10 @@ bool Propulsion::update()
         motor_pwm += Actuators::ANGULAR_VELOCITY_TO_MOTOR_PWM(this->target_angular_velocity);
         if (this->feedback_callback_angular_velocity != nullptr && this->controller_angular_velocity != nullptr)
         {
+            if (fabsf(this->target_angular_velocity) < 0.1f)
+            {
+                this->controller_angular_velocity->resetIntegral();
+            }
             motor_pwm += this->controller_angular_velocity->compute(this->target_angular_velocity, this->current_angular_velocity);
         }
 
