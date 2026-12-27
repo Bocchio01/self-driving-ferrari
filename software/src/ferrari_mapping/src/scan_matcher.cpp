@@ -179,4 +179,32 @@ namespace ferrari_mapping
         }
         return selected;
     }
+
+    Agreement assess(const OccupancyGrid &grid, const LikelihoodField &field, const std::vector<Eigen::Vector2d> &points_base, const Pose2D &pose)
+    {
+        const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
+        const double inlier_value = std::exp(-0.5 * 1.5 * 1.5);
+        size_t known = 0, inliers = 0;
+        for (const auto &p : points_base)
+        {
+            const double x = pose.x + c * p.x() - s * p.y(), y = pose.y + s * p.x() + c * p.y();
+            int ix, iy;
+            if (!grid.worldToCell(x, y, ix, iy) || grid.logOdds().at<float>(iy, ix) == 0.0f)
+            {
+                continue;
+            }
+            ++known;
+            inliers += field.bilinear(x, y) >= inlier_value ? 1 : 0;
+        }
+        Agreement agreement;
+        if (!points_base.empty())
+        {
+            agreement.known_ratio = static_cast<double>(known) / points_base.size();
+        }
+        if (known >= std::max<size_t>(50, points_base.size() / 5))
+        {
+            agreement.inlier_ratio = static_cast<double>(inliers) / known;
+        }
+        return agreement;
+    }
 }

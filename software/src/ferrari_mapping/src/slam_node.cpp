@@ -59,6 +59,9 @@ public:
         params.matcher.min_score = this->declare_parameter<double>("min_match_score", params.matcher.min_score);
         params.keyframe_distance = this->declare_parameter<double>("keyframe_distance", params.keyframe_distance);
         params.mapping = mode != "localization";
+        params.loop.enabled = this->declare_parameter<bool>("loop_closure", params.loop.enabled);
+        params.loop.search_radius = this->declare_parameter<double>("loop_search_radius", params.loop.search_radius);
+        params.loop.min_path = this->declare_parameter<double>("loop_min_path", params.loop.min_path);
         params.relocalization = this->declare_parameter<bool>("relocalization", params.relocalization);
         params.lost_inlier_ratio = this->declare_parameter<double>("lost_inlier_ratio", params.lost_inlier_ratio);
         params.lost_scans = static_cast<int>(this->declare_parameter<int>("lost_scans", params.lost_scans));
@@ -170,6 +173,10 @@ private:
         ++scan_count_;
         matched_count_ += result.matched ? 1 : 0;
         score_sum_ += result.score;
+        if (result.loop_closed)
+        {
+            RCLCPP_INFO(get_logger(), "Loop closed: map corrected, car moved by %.2f m", result.loop_correction);
+        }
         if (result.lost && !lost_)
         {
             RCLCPP_WARN(get_logger(), "Localization lost (%.0f%% of the known points agree with the map): searching", 100.0 * result.inlier_ratio);

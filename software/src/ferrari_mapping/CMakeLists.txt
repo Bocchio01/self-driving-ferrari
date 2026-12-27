@@ -24,7 +24,7 @@ find_package(geometry_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(tf2_ros REQUIRED)
 
-add_library(slam_core src/occupancy_grid.cpp src/scan_matcher.cpp src/slam_core.cpp src/costmap.cpp)
+add_library(slam_core src/occupancy_grid.cpp src/scan_matcher.cpp src/slam_core.cpp src/costmap.cpp src/pose_graph.cpp src/loop_closure.cpp)
 target_include_directories(slam_core PUBLIC include ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(slam_core PUBLIC Eigen3::Eigen ${OpenCV_LIBS})
 

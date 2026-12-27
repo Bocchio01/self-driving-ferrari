@@ -9,7 +9,8 @@
 
 namespace ferrari_mapping
 {
-    SlamCore::SlamCore(const SlamParams &params) : params_(params), grid_(params.grid), matcher_(params.matcher) {}
+    SlamCore::SlamCore(const SlamParams &params)
+        : params_(params), grid_(params.grid), matcher_(params.matcher), loop_closure_(params.loop, params.matcher, params.likelihood_sigma) {}
 
     void SlamCore::setGrid(const OccupancyGrid &grid)
     {
@@ -18,34 +19,8 @@ namespace ferrari_mapping
         has_keyframe_ = false;
         suspect_scans_ = 0;
         attempts_ = 0;
-    }
-
-    SlamCore::Agreement SlamCore::assess(const std::vector<Eigen::Vector2d> &points_base, const Pose2D &pose_map, const LikelihoodField &field) const
-    {
-        const double c = std::cos(pose_map.yaw), s = std::sin(pose_map.yaw);
-        const double inlier_value = std::exp(-0.5 * 1.5 * 1.5);
-        size_t known = 0, inliers = 0;
-        for (const auto &p : points_base)
-        {
-            const double x = pose_map.x + c * p.x() - s * p.y(), y = pose_map.y + s * p.x() + c * p.y();
-            int ix, iy;
-            if (!grid_.worldToCell(x, y, ix, iy) || grid_.logOdds().at<float>(iy, ix) == 0.0f)
-            {
-                continue;
-            }
-            ++known;
-            inliers += field.bilinear(x, y) >= inlier_value ? 1 : 0;
-        }
-        Agreement agreement;
-        if (!points_base.empty())
-        {
-            agreement.known_ratio = static_cast<double>(known) / points_base.size();
-        }
-        if (known >= std::max<size_t>(50, points_base.size() / 5))
-        {
-            agreement.inlier_ratio = static_cast<double>(inliers) / known;
-        }
-        return agreement;
+        loaded_ = true;
+        loop_closure_.clear();
     }
 
     bool SlamCore::locate(const std::vector<Eigen::Vector2d> &points_base, const Pose2D &center, const SearchWindow &window, Pose2D &found) const
@@ -60,7 +35,7 @@ namespace ferrari_mapping
         for (const auto &candidate : matcher_.search(coarse, points_base, center, window, 8))
         {
             MatchResult result = matcher_.match(fine, points_base, candidate.pose);
-            const Agreement agreement = assess(points_base, result.pose, fine);
+            const Agreement agreement = assess(grid_, fine, points_base, result.pose);
             result.ok = result.score >= params_.accept_score && agreement.inlier_ratio >= params_.accept_inlier_ratio && agreement.known_ratio >= params_.accept_known_ratio;
             refined.push_back(result);
         }
@@ -119,7 +94,7 @@ namespace ferrari_mapping
             const Pose2D candidate = match.ok ? match.pose : pose_map;
             if (params_.relocalization)
             {
-                result.inlier_ratio = assess(points_base, candidate, field_).inlier_ratio;
+                result.inlier_ratio = assess(grid_, field_, points_base, candidate).inlier_ratio;
                 result.suspect = result.inlier_ratio < params_.lost_inlier_ratio;
             }
             if (result.suspect)
@@ -152,6 +127,7 @@ namespace ferrari_mapping
                     suspect_scans_ = 0;
                     attempts_ = 0;
                     ++relocalizations_;
+                    loop_closure_.breakChain();
                     result.lost = false;
                     result.suspect = false;
                     result.relocalized = true;
@@ -190,6 +166,23 @@ namespace ferrari_mapping
         {
             integrate(points_base, sensor_origin_base, pose_map);
             result.keyframe = true;
+
+            if (params_.loop.enabled && !loaded_)
+            {
+                loop_closure_.addKeyframe(points_base, sensor_origin_base, pose_map, pose_odom);
+                if (loop_closure_.close(grid_.params()))
+                {
+                    const Pose2D corrected = loop_closure_.latestPose();
+                    result.loop_closed = true;
+                    result.loop_correction = std::hypot(corrected.x - pose_map.x, corrected.y - pose_map.y);
+                    map_to_odom_ = compose(compose(corrected, inverse(pose_map)), map_to_odom_);
+                    pose_map = corrected;
+                    grid_ = OccupancyGrid(grid_.params());
+                    loop_closure_.redraw(grid_);
+                    field_.update(grid_, pose_map.x, pose_map.y, params_.likelihood_radius, params_.likelihood_sigma);
+                    last_keyframe_ = pose_map;
+                }
+            }
         }
         else if (!params_.mapping && has_map)
         {

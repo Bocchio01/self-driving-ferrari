@@ -42,6 +42,14 @@ namespace ferrari_mapping
 
     bool distinctPoses(const Pose2D &a, const Pose2D &b);
 
+    struct Agreement
+    {
+        double known_ratio = 0.0;
+        double inlier_ratio = 1.0;
+    };
+
+    Agreement assess(const OccupancyGrid &grid, const LikelihoodField &field, const std::vector<Eigen::Vector2d> &points_base, const Pose2D &pose);
+
     class ScanMatcher
     {
     public:

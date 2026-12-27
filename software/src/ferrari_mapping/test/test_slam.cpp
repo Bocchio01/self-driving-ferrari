@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include "ferrari_mapping/pose_graph.hpp"
 #include "ferrari_mapping/slam_core.hpp"
 
 using namespace ferrari_mapping;
@@ -64,7 +65,7 @@ namespace
 
     const Eigen::Vector2d kLidarInBase(0.11, 0.0);
 
-    std::vector<Eigen::Vector2d> simulateScan(const std::vector<Segment> &world, const Pose2D &base_pose, std::mt19937 &rng, double noise_std = 0.01)
+    std::vector<Eigen::Vector2d> simulateScan(const std::vector<Segment> &world, const Pose2D &base_pose, std::mt19937 &rng, double noise_std = 0.01, double max_range = 12.0)
     {
         std::normal_distribution<double> noise(0.0, 1.0);
         const double c = std::cos(base_pose.yaw), s = std::sin(base_pose.yaw);
@@ -76,7 +77,7 @@ namespace
         {
             const double beam = -M_PI + (i + 0.5) * 2.0 * M_PI / bins;
             double range = raycast(world, ox, oy, base_pose.yaw + beam);
-            if (!std::isfinite(range) || range > 12.0 || range < 0.02)
+            if (!std::isfinite(range) || range > max_range || range < 0.02)
             {
                 continue;
             }
@@ -373,4 +374,126 @@ TEST(SlamCore, DoesNotIntegrateScansThatDisagreeWithTheMap)
     const size_t keyframes = slam.keyframeCount();
     recover(slam, world, Pose2D{1.0, 1.0, 0.8}, 0.7, 4);
     EXPECT_EQ(slam.keyframeCount(), keyframes);
+}
+
+TEST(PoseGraph, SpreadsTheDriftOfASquareLoop)
+{
+    PoseGraph graph;
+    Pose2D truth, drifted;
+    std::vector<Pose2D> truths{truth};
+    graph.addNode(drifted);
+    for (int k = 1; k <= 40; ++k)
+    {
+        const Pose2D step{0.5, 0.0, k % 10 == 0 ? M_PI / 2.0 : 0.0};
+        const Pose2D measured{step.x * 1.03, step.y, step.yaw + 0.01};
+        truth = compose(truth, step);
+        drifted = compose(drifted, measured);
+        truths.push_back(truth);
+        graph.addNode(drifted);
+        graph.addEdge({static_cast<size_t>(k - 1), static_cast<size_t>(k), measured, 0.02, 0.01, false});
+    }
+    const double before = std::hypot(graph.node(40).x - truth.x, graph.node(40).y - truth.y);
+    graph.addEdge({0, 40, compose(inverse(truths.front()), truth), 0.01, 0.005, true});
+
+    ASSERT_TRUE(graph.optimize());
+    EXPECT_GT(before, 1.0);
+    EXPECT_LT(std::hypot(graph.node(40).x - truth.x, graph.node(40).y - truth.y), 0.05);
+    EXPECT_LT(std::hypot(graph.node(20).x - truths[20].x, graph.node(20).y - truths[20].y), 0.4);
+}
+
+namespace
+{
+    std::vector<Segment> ringWorld()
+    {
+        std::vector<Segment> segments;
+        addRectangle(segments, 0.0, 0.0, 14.0, 10.0);
+        addRectangle(segments, 0.0, 0.0, 11.0, 7.0);
+        addRectangle(segments, -5.0, -4.85, 0.5, 0.3);
+        addRectangle(segments, -3.9, -3.65, 0.3, 0.3);
+        addRectangle(segments, -6.85, -2.9, 0.3, 0.6);
+        return segments;
+    }
+
+    struct RingResult
+    {
+        double error_before_return = 0.0;
+        double final_error = 0.0;
+        double start_wall_offset = 0.0;
+        size_t loops = 0;
+        double slowest_ms = 0.0;
+    };
+
+    RingResult driveRing(bool loop_closure)
+    {
+        const auto world = ringWorld();
+        std::mt19937 rng(17);
+        SlamParams params;
+        params.loop.enabled = loop_closure;
+        params.relocalization = false;
+        SlamCore slam(params);
+
+        Pose2D truth{-4.0, -4.25, 0.0}, odom;
+        slam.setMapToOdom(truth);
+
+        RingResult result;
+        const auto advance = [&](double distance, double turn, double slip)
+        {
+            truth = compose(truth, Pose2D{distance, 0.0, turn});
+            odom = compose(odom, Pose2D{distance * slip, 0.0, turn});
+            const auto scan = simulateScan(world, truth, rng, 0.01, 4.0);
+            const auto t0 = std::chrono::steady_clock::now();
+            const SlamResult step = slam.process(scan, kLidarInBase, odom);
+            result.slowest_ms = std::max(result.slowest_ms, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+            result.final_error = std::hypot(step.pose_map.x - truth.x, step.pose_map.y - truth.y);
+        };
+        const auto straight = [&](double length, double slip)
+        {
+            for (int k = 0; k < static_cast<int>(std::round(length / 0.08)); ++k)
+            {
+                advance(0.08, 0.0, slip);
+            }
+        };
+        const auto corner = [&]()
+        {
+            for (int k = 0; k < 30; ++k)
+            {
+                advance(0.0, M_PI / 60.0, 1.0);
+            }
+        };
+
+        straight(10.24, 1.0);
+        corner();
+        straight(8.48, 1.25);
+        corner();
+        straight(12.48, 1.0);
+        corner();
+        straight(8.48, 1.0);
+        result.error_before_return = result.final_error;
+        corner();
+        straight(6.0, 1.0);
+        result.loops = slam.loopCount();
+
+        int ix, iy;
+        for (double y = -5.6; y <= -4.4; y += params.grid.resolution)
+        {
+            if (slam.grid().worldToCell(-3.0, y, ix, iy) && slam.grid().isOccupied(ix, iy))
+            {
+                result.start_wall_offset = std::max(result.start_wall_offset, std::abs(y + 5.0));
+            }
+        }
+        std::cout << "loop closure " << loop_closure << ": error before return " << result.error_before_return << " m, final " << result.final_error
+                  << " m, wall offset " << result.start_wall_offset << " m, loops " << result.loops << ", keyframes " << slam.keyframeCount() << ", slowest scan " << result.slowest_ms << " ms" << std::endl;
+        return result;
+    }
+}
+
+TEST(SlamCore, ClosesALoopAndRemovesTheAccumulatedDrift)
+{
+    const RingResult open = driveRing(false);
+    const RingResult closed = driveRing(true);
+
+    EXPECT_EQ(open.loops, 0u);
+    EXPECT_GT(closed.loops, 0u);
+    EXPECT_LT(closed.final_error, 0.15);
+    EXPECT_LT(closed.final_error, 0.5 * open.final_error);
 }

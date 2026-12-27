@@ -6,6 +6,7 @@
 
 #include <Eigen/Dense>
 
+#include "ferrari_mapping/loop_closure.hpp"
 #include "ferrari_mapping/occupancy_grid.hpp"
 #include "ferrari_mapping/pose2d.hpp"
 #include "ferrari_mapping/scan_matcher.hpp"
@@ -32,6 +33,7 @@ namespace ferrari_mapping
         double ambiguity_ratio = 0.85;
         SearchWindow narrow_search{1.5, 0.8, 0.10, 0.05};
         SearchWindow wide_search{4.0, 3.14159, 0.15, 0.07};
+        LoopParams loop;
     };
 
     struct SlamResult
@@ -45,6 +47,8 @@ namespace ferrari_mapping
         bool suspect = false;
         bool lost = false;
         bool relocalized = false;
+        bool loop_closed = false;
+        double loop_correction = 0.0;
     };
 
     class SlamCore
@@ -61,15 +65,9 @@ namespace ferrari_mapping
         const Pose2D &mapToOdom() const { return map_to_odom_; }
         size_t keyframeCount() const { return keyframes_; }
         size_t relocalizationCount() const { return relocalizations_; }
+        size_t loopCount() const { return loop_closure_.loopCount(); }
 
     private:
-        struct Agreement
-        {
-            double known_ratio = 0.0;
-            double inlier_ratio = 1.0;
-        };
-
-        Agreement assess(const std::vector<Eigen::Vector2d> &points_base, const Pose2D &pose_map, const LikelihoodField &field) const;
         bool locate(const std::vector<Eigen::Vector2d> &points_base, const Pose2D &center, const SearchWindow &window, Pose2D &found) const;
         void integrate(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_map);
 
@@ -85,6 +83,8 @@ namespace ferrari_mapping
         int suspect_scans_ = 0;
         int attempts_ = 0;
         size_t relocalizations_ = 0;
+        LoopClosure loop_closure_;
+        bool loaded_ = false;
     };
 
     bool saveMap(const OccupancyGrid &grid, const std::string &prefix);
