@@ -228,18 +228,6 @@ TEST(ScanAssembler, ConvertsClockwiseLidarAnglesToCounterClockwiseRos)
     EXPECT_NEAR(rangeAt(scan, 0.0), 2.0, 1e-3);
 }
 
-TEST(ScanAssembler, AppliesMountingAngleOffset)
-{
-    ScanParams params;
-    params.angle_offset_rad = M_PI / 2.0;
-    const auto packets = simulateRevolutions(3, [](double angle_deg) -> uint16_t
-                                             { return (angle_deg > 85.0 && angle_deg < 95.0) ? 1000 : 2000; });
-    const auto scans = assemble(packets, params);
-
-    ASSERT_FALSE(scans.empty());
-    EXPECT_NEAR(rangeAt(scans.back(), 0.0), 1.0, 1e-3);
-}
-
 TEST(ScanAssembler, MarksInvalidAndOutOfRangePointsAsInfinite)
 {
     const auto packets = simulateRevolutions(3, [](double angle_deg) -> uint16_t

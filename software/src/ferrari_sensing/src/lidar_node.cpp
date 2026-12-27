@@ -30,7 +30,6 @@ public:
 
         ScanParams params;
         params.bins = this->declare_parameter<int>("scan_bins", params.bins);
-        params.angle_offset_rad = this->declare_parameter<double>("angle_offset_rad", params.angle_offset_rad);
         params.range_min_m = this->declare_parameter<double>("range_min_m", params.range_min_m);
         params.range_max_m = this->declare_parameter<double>("range_max_m", params.range_max_m);
         params.min_points_per_scan = static_cast<size_t>(this->declare_parameter<int>("min_points_per_scan", static_cast<int>(params.min_points_per_scan)));

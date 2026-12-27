@@ -48,7 +48,6 @@ namespace ferrari_sensing
     struct ScanParams
     {
         int bins = 450;
-        double angle_offset_rad = 0.0;
         double range_min_m = 0.02;
         double range_max_m = 12.0;
         size_t min_points_per_scan = 100;

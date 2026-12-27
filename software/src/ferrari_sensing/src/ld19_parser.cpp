@@ -116,7 +116,7 @@ namespace ferrari_sensing
             return;
         }
 
-        double angle = -point.angle_deg * kPi / 180.0 + params_.angle_offset_rad;
+        double angle = -point.angle_deg * kPi / 180.0;
         angle = std::remainder(angle, 2.0 * kPi);
         int bin = static_cast<int>(std::floor((angle - current_.angle_min) / current_.angle_increment));
         bin = std::clamp(bin, 0, params_.bins - 1);

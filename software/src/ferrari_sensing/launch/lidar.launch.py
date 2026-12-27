@@ -15,7 +15,6 @@ def generate_launch_description():
                 "baudrate": 230400,
                 "frame_id": "lidar_link",
                 "scan_bins": 450,
-                "angle_offset_rad": 0.0,
             }
         ],
     )
