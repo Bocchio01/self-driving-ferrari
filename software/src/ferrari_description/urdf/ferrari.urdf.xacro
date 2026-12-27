@@ -12,17 +12,15 @@
     <xacro:property name="wheel_thickness" value="${0.285*scale}"/>
     <xacro:property name="floor_clearance" value="${0.110*scale}"/>
 
+    <xacro:arg name="mass" default="0.94"/>
+
     <!-- Inertia Macros -->
     <xacro:macro name="box_inertia" params="x y z m">
         <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0" iyy="${m*(x*x+z*z)/12}" iyz="0" izz="${m*(x*x+y*y)/12}" />
     </xacro:macro>
 
-    <xacro:macro name="cylinder_inertia" params="m r h">
-        <inertia ixx="${m*(3*r*r+h*h)/12}" ixy="0" ixz="0" iyy="${m*r*r/2}" iyz="0" izz="${m*(3*r*r+h*h)/12}"/>
-    </xacro:macro>
-
     <!-- Wheel Macro -->
-    <xacro:macro name="wheel" params="name radius width mass">
+    <xacro:macro name="wheel" params="name radius width">
         <link name="${name}">
             <collision>
                 <origin xyz="0 ${-wheel_thickness/2} 0" rpy="${pi/2} 0 0" />
@@ -36,17 +34,12 @@
                     <mesh filename="package://ferrari_description/meshes/F430_wheel.obj" scale="${scale} ${scale} ${scale}"/>
                 </geometry>
             </visual>
-            <inertial>
-                <origin xyz="0 ${-wheel_thickness/2} 0" rpy="${pi/2} 0 0" />
-                <mass value="${mass}"/>
-                <xacro:cylinder_inertia m="${mass}" r="${radius}" h="${width}" />
-            </inertial>
         </link>
     </xacro:macro>
 
     <!-- Front Steerable Wheel Macro -->
     <xacro:macro name="front_wheel" params="wheel_name reflect">
-        <xacro:wheel name="${wheel_name}" radius="${wheel_diameter/2}" width="${wheel_thickness}" mass="6"/>
+        <xacro:wheel name="${wheel_name}" radius="${wheel_diameter/2}" width="${wheel_thickness}"/>
 
         <link name="${wheel_name}_assembly"/>
 
@@ -69,7 +62,7 @@
 
     <!-- Rear Fixed-Axle Wheel Macro -->
     <xacro:macro name="rear_wheel" params="wheel_name reflect">
-        <xacro:wheel name="${wheel_name}" radius="${wheel_diameter/2}" width="${wheel_thickness}" mass="6" />
+        <xacro:wheel name="${wheel_name}" radius="${wheel_diameter/2}" width="${wheel_thickness}" />
 
         <joint name="${wheel_name}_rotate" type="continuous">
             <parent link="chassis"/>
@@ -127,9 +120,9 @@
             </geometry>
         </visual>
         <inertial>
-            <mass value="1.0"/>
+            <mass value="$(arg mass)"/>
             <origin xyz="${wheelbase/2 + 0.010} 0 ${height/2 + floor_clearance}" rpy="0 0 0"/>
-            <xacro:box_inertia x="${length}" y="${width}" z="${height}" m="1.0" />
+            <xacro:box_inertia x="${length}" y="${width}" z="${height}" m="$(arg mass)" />
         </inertial>
     </link>
 

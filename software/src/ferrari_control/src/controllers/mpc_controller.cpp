@@ -25,6 +25,10 @@ MpcControllerNode::MpcControllerNode(const rclcpp::NodeOptions &options)
     Nc_ = this->declare_parameter<int>("control_horizon", 5);
     friction_coefficient_ = this->declare_parameter<double>("friction_coefficient", 1.0);
     gravity_ = this->declare_parameter<double>("gravity", kDefaultGravity);
+    const dynamic_cartesian::Params defaults;
+    this->declare_parameter<double>("mass", defaults.mass);
+    this->declare_parameter<double>("yaw_inertia", defaults.yaw_inertia);
+    this->declare_parameter<double>("cornering_stiffness", defaults.cornering_stiffness_front);
 
     // State: [x, y, yaw, vx, vy, yaw_rate]. Control: [acceleration, steering_angle].
     this->declare_parameter<std::vector<double>>("Q", {1.0, 1.0, 0.5, 5.0, 1.0, 0.5});
@@ -42,6 +46,10 @@ LifecycleNodeInterface::CallbackReturn MpcControllerNode::on_configure(const rcl
         return ret;
 
     dynamic_cartesian::Params params;
+    params.mass = this->get_parameter("mass").as_double();
+    params.yaw_inertia = this->get_parameter("yaw_inertia").as_double();
+    params.cornering_stiffness_front = this->get_parameter("cornering_stiffness").as_double();
+    params.cornering_stiffness_rear = params.cornering_stiffness_front;
     params.wheelbase = wheelbase_;
     params.max_steer = max_steering_angle_;
     params.max_accel = max_longitudinal_acceleration_;

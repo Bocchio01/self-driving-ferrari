@@ -33,6 +33,7 @@ def generate_launch_description():
         "track_width": str(params["track_width"]),
         "wheel_diameter": str(params["wheel_diameter"]),
         "wheel_thickness": str(params["wheel_thickness"]),
+        "mass": str(params["mass"]),
     }
 
     robot_description_config = xacro.process_file(xacro_file, mappings=xacro_mappings)

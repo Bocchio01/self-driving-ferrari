@@ -35,12 +35,12 @@ namespace vehicle_models::ackermann::dynamic_cartesian
      */
     struct Params
     {
-        double mass{3.0};
+        double mass{0.94};
         double wheelbase{0.26};
         double distance_cg_front{0.13};         // lf: CG to front axle
         double distance_cg_rear{0.13};          // lr: CG to rear axle
-        double cornering_stiffness_front{50.0}; // Cf
-        double cornering_stiffness_rear{50.0};  // Cr
+        double cornering_stiffness_front{15.7}; // Cf
+        double cornering_stiffness_rear{15.7};  // Cr
         double max_accel{4.0};
         double max_steer{0.5};
         // Yaw (vertical-axis) moment of inertia. Not part of the originally
@@ -48,7 +48,7 @@ namespace vehicle_models::ackermann::dynamic_cartesian
         // undefined without it -- there is no physically meaningful dynamic
         // bicycle model that omits it. Defaulted to a reasonable value for a
         // small ground vehicle; tune this to match the real platform.
-        double yaw_inertia{0.05};
+        double yaw_inertia{0.0157};
     };
 
     /**
