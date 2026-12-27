@@ -8,6 +8,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
+#include <sensor_msgs/msg/joy.hpp>
 #include <lifecycle_msgs/srv/change_state.hpp>
 #include <ackermann_msgs/msg/ackermann_drive_stamped.hpp>
 
@@ -85,4 +86,8 @@ private:
 
     CommandState command_state_;
     rclcpp::Duration control_timeout_{0, 0};
+
+    rclcpp::Subscription<sensor_msgs::msg::Joy>::SharedPtr joy_sub_;
+    rclcpp::Duration joy_timeout_{0, 0};
+    rclcpp::Time last_joy_time_{0, 0, RCL_ROS_TIME};
 };

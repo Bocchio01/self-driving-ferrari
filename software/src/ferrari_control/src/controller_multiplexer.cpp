@@ -9,6 +9,9 @@ ControllerMultiplexerNode::ControllerMultiplexerNode(const rclcpp::NodeOptions &
     double control_rate_hz = this->declare_parameter<double>("control_rate_hz", 50.0);
     double control_timeout_s = this->declare_parameter<double>("control_timeout_s", 0.25);
     control_timeout_ = rclcpp::Duration::from_seconds(control_timeout_s);
+    joy_timeout_ = rclcpp::Duration::from_seconds(this->declare_parameter<double>("joy_timeout_s", 0.5));
+    joy_sub_ = this->create_subscription<sensor_msgs::msg::Joy>("joy", rclcpp::SensorDataQoS(), [this](const sensor_msgs::msg::Joy::SharedPtr)
+                                                                { last_joy_time_ = this->now(); });
 
     cmd_pub_ = this->create_publisher<ackermann_msgs::msg::AckermannDriveStamped>("ackermann_cmd", 10);
     switch_controller_srv_ = this->create_service<std_srvs::srv::Trigger>("switch_controller", std::bind(&ControllerMultiplexerNode::handleSwitchController, this, std::placeholders::_1, std::placeholders::_2));
@@ -190,6 +193,13 @@ void ControllerMultiplexerNode::controlLoop()
     output.header.frame_id = "base_link";
     output.drive.steering_angle = 0.0;
     output.drive.speed = 0.0;
+
+    if (joy_timeout_.nanoseconds() > 0 && now - last_joy_time_ > joy_timeout_)
+    {
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000, "No joypad heartbeat, holding the vehicle stopped");
+        cmd_pub_->publish(output);
+        return;
+    }
 
     if (now - command_state_.speed_timestamp <= control_timeout_)
     {

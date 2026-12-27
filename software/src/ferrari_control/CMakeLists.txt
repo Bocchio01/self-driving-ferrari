@@ -177,6 +177,7 @@ target_include_directories(controller_multiplexer_node PUBLIC include)
 target_link_libraries(controller_multiplexer_node
     PRIVATE
     rclcpp::rclcpp
+    ${sensor_msgs_TARGETS}
     lifecycle_msgs::lifecycle_msgs
     ackermann_msgs::ackermann_msgs
     std_srvs::std_srvs

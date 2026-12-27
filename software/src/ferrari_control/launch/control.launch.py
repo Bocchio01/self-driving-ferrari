@@ -3,6 +3,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -10,6 +11,13 @@ def generate_launch_description():
     platform = LaunchConfiguration("platform")
     vehicle_config_arg = DeclareLaunchArgument("vehicle_config")
     vehicle_config = LaunchConfiguration("vehicle_config")
+
+    joy_timeout_arg = DeclareLaunchArgument(
+        "joy_timeout_s",
+        default_value=PythonExpression(
+            ["0.0 if '", LaunchConfiguration("sim", default="false"), "' == 'true' else 0.5"]
+        ),
+    )
 
     is_onboard = IfCondition(PythonExpression(["'", platform, "' == 'onboard'"]))
     is_ground = IfCondition(PythonExpression(["'", platform, "' == 'ground'"]))
@@ -170,6 +178,9 @@ def generate_launch_description():
             {
                 "control_rate_hz": 30.0,
                 "control_timeout_s": 0.25,
+                "joy_timeout_s": ParameterValue(
+                    LaunchConfiguration("joy_timeout_s"), value_type=float
+                ),
             },
         ],
     )
@@ -203,6 +214,7 @@ def generate_launch_description():
         [
             vehicle_config_arg,
             platform_arg,
+            joy_timeout_arg,
             joy_node,
             joypad_controller_node,
             mpc_controller_node,
