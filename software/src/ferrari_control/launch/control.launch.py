@@ -61,7 +61,7 @@ def generate_launch_description():
         ],
     )
 
-    # States: [x, y, yaw, v_log, v_lat, w]
+    # States: [x, y, yaw, speed]
     # Control: [acceleration, steering_angle]
     mpc_controller_node = Node(
         package="ferrari_control",
@@ -72,28 +72,12 @@ def generate_launch_description():
         parameters=[
             vehicle_config,
             {
-                "prediction_horizon": 10,
+                "prediction_horizon": 20,
                 "control_horizon": 5,
-                "Q": [100.0, 100.0, 10.0, 5.0, 5.0, 0.0],
-                "QN": [100.0, 100.0, 10.0, 5.0, 5.0, 0.0],
+                "Q": [30.0, 30.0, 3.0, 5.0],
+                "QN": [30.0, 30.0, 3.0, 5.0],
                 "R": [0.5, 1.0],
-                "S": [10.0, 50.0],
-                "state_min": [
-                    -1000.0,
-                    -1000.0,
-                    -3.1415,
-                    +0.0,
-                    -2.0,
-                    -3.0,
-                ],  # vx is set from the vehicle config
-                "state_max": [
-                    +1000.0,
-                    +1000.0,
-                    +3.1415,
-                    +0.0,
-                    +2.0,
-                    +3.0,
-                ],  # vx is set from the vehicle config
+                "S": [1.0, 5.0],
             },
         ],
     )

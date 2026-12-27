@@ -9,8 +9,6 @@
 
     # Vehicle Physical Properties
     mass: 0.94
-    yaw_inertia: 0.0157
-    cornering_stiffness: 15.7
     friction_coefficient: 0.7 # Assumed constant for now, but can be updated by perception
 
     # Vehicle Geometry
