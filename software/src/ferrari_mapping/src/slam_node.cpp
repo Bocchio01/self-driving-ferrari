@@ -93,6 +93,9 @@ public:
         map_pub_ = this->create_publisher<nav_msgs::msg::OccupancyGrid>("map", rclcpp::QoS(1).transient_local());
         global_costmap_pub_ = this->create_publisher<nav_msgs::msg::OccupancyGrid>("global_costmap", rclcpp::QoS(1).transient_local());
         local_costmap_pub_ = this->create_publisher<nav_msgs::msg::OccupancyGrid>("local_costmap", 1);
+        global_view_pub_ = this->create_publisher<nav_msgs::msg::OccupancyGrid>("global_costmap_view", rclcpp::QoS(1).transient_local());
+        local_view_pub_ = this->create_publisher<nav_msgs::msg::OccupancyGrid>("local_costmap_view", 1);
+        local_view_period_s_ = this->declare_parameter<double>("local_view_period_s", 0.5);
         scan_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>("scan", rclcpp::SensorDataQoS(), std::bind(&SlamNode::scanCallback, this, std::placeholders::_1));
         save_srv_ = this->create_service<std_srvs::srv::Trigger>("save_map", std::bind(&SlamNode::saveCallback, this, std::placeholders::_1, std::placeholders::_2));
         tf_timer_ = this->create_wall_timer(std::chrono::milliseconds(50), std::bind(&SlamNode::publishTransform, this));
@@ -193,10 +196,16 @@ private:
         const double stamp_s = rclcpp::Time(stamp).seconds();
         local_costmap_->addScan(stamp_s, hits);
         const CostmapData data = local_costmap_->build(pose_odom.x, pose_odom.y, stamp_s);
-        local_costmap_pub_->publish(toMessage(data.cost, data.origin_x, data.origin_y, data.resolution, odom_frame_, stamp));
+        const auto msg = toMessage(data.cost, data.origin_x, data.origin_y, data.resolution, odom_frame_, stamp);
+        local_costmap_pub_->publish(msg);
+        if (local_view_pub_->get_subscription_count() > 0 && stamp_s - last_local_view_s_ >= local_view_period_s_)
+        {
+            local_view_pub_->publish(msg);
+            last_local_view_s_ = stamp_s;
+        }
     }
 
-    void publishGlobalCostmap()
+    void publishGlobalCostmap(const cv::Rect &known)
     {
         const OccupancyGrid &grid = slam_->grid();
         cv::Mat mask = grid.logOdds() > grid.params().occupied_threshold;
@@ -205,7 +214,14 @@ private:
             return;
         }
         const cv::Mat cost = inflateObstacles(mask, grid.params().resolution, inflation_);
-        global_costmap_pub_->publish(toMessage(cost, grid.params().origin_x, grid.params().origin_y, grid.params().resolution, map_frame_, this->now()));
+        const double resolution = grid.params().resolution;
+        global_costmap_pub_->publish(toMessage(cost, grid.params().origin_x, grid.params().origin_y, resolution, map_frame_, this->now()));
+        if (global_view_pub_->get_subscription_count() > 0)
+        {
+            const int margin = cvCeil(inflation_.inflation_radius / resolution);
+            const cv::Rect view = cv::Rect(known.x - margin, known.y - margin, known.width + 2 * margin, known.height + 2 * margin) & cv::Rect(0, 0, cost.cols, cost.rows);
+            global_view_pub_->publish(toMessage(cost(view), grid.params().origin_x + view.x * resolution, grid.params().origin_y + view.y * resolution, resolution, map_frame_, this->now()));
+        }
     }
 
     void publishTransform()
@@ -251,7 +267,7 @@ private:
             }
         }
         map_pub_->publish(msg);
-        publishGlobalCostmap();
+        publishGlobalCostmap(box);
     }
 
     void saveCallback(const std::shared_ptr<std_srvs::srv::Trigger::Request>, std::shared_ptr<std_srvs::srv::Trigger::Response> response)
@@ -278,6 +294,10 @@ private:
     rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr map_pub_;
     rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr global_costmap_pub_;
     rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr local_costmap_pub_;
+    rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr global_view_pub_;
+    rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr local_view_pub_;
+    double local_view_period_s_ = 0.5;
+    double last_local_view_s_ = 0.0;
     InflationParams inflation_;
     std::unique_ptr<RollingCostmap> local_costmap_;
     rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
