@@ -33,10 +33,15 @@ add_library(state_estimator src/state_estimator.cpp)
 target_include_directories(state_estimator PUBLIC include)
 target_link_libraries(state_estimator PUBLIC Eigen3::Eigen)
 
+add_library(stall_detector src/stall_detector.cpp)
+target_include_directories(stall_detector PUBLIC include)
+target_link_libraries(stall_detector PUBLIC Eigen3::Eigen)
+
 add_executable(localization_node src/localization_node.cpp)
 target_link_libraries(localization_node
     PRIVATE
     state_estimator
+    stall_detector
     rclcpp::rclcpp
     nav_msgs::nav_msgs
     sensor_msgs::sensor_msgs
@@ -71,6 +76,9 @@ if(BUILD_TESTING)
     find_package(ament_cmake_gtest REQUIRED)
     ament_add_gtest(test_state_estimator test/test_state_estimator.cpp)
     target_link_libraries(test_state_estimator state_estimator)
+
+    ament_add_gtest(test_stall_detector test/test_stall_detector.cpp)
+    target_link_libraries(test_stall_detector stall_detector)
 endif()
 
 ament_export_dependencies(rosidl_default_runtime)

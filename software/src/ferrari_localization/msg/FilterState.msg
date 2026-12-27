@@ -14,3 +14,4 @@ float64 gyro_bias_std
 float64 measured_wheel_speed
 float64 measured_kinematic_yaw_rate
 float64 measured_gyro_z
+bool wheels_stalled

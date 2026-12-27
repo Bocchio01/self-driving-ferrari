@@ -31,6 +31,7 @@ def generate_launch_description():
         remappings=[
             ("wheel_odom", "/vehicle/odom"),
             ("imu", "/vehicle/imu_raw"),
+            ("scan", "/sensing/lidar/scan"),
         ],
         condition=IfCondition(PythonExpression(["'", platform, "' == 'onboard'"])),
     )

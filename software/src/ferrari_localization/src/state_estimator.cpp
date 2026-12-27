@@ -101,6 +101,12 @@ namespace ferrari_localization
         scalarUpdate(gyro_z, filter_.state()(GYRO_BIAS), H, variance);
     }
 
+    void EkfEstimator::shiftPosition(double dx, double dy)
+    {
+        filter_.mutableState()(X) += dx;
+        filter_.mutableState()(Y) += dy;
+    }
+
     Estimate EkfEstimator::estimate() const
     {
         Estimate e;
@@ -204,6 +210,15 @@ namespace ferrari_localization
     {
         ensembleUpdate(gyro_z, variance, [](const Eigen::VectorXd &p)
                        { return p(GYRO_BIAS); });
+    }
+
+    void ParticleEstimator::shiftPosition(double dx, double dy)
+    {
+        for (auto &particle : filter_.particles())
+        {
+            particle(X) += dx;
+            particle(Y) += dy;
+        }
     }
 
     std::vector<StateVector> ParticleEstimator::particles() const

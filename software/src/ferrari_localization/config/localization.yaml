@@ -11,6 +11,13 @@
     standstill_gyro_variance: 0.01
     standstill_speed: 0.02
 
+    stall_detection: true
+    stall_window_s: 0.5
+    stall_min_expected_motion: 0.08
+    stall_max_still_residual: 0.03
+    stall_residual_ratio: 0.6
+    stall_confirm_scans: 3
+
     noise_position: 0.01
     noise_speed: 1.0
     noise_yaw_rate: 1.0

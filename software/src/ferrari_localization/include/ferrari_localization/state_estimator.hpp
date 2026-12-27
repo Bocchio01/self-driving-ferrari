@@ -60,6 +60,7 @@ namespace ferrari_localization
         virtual void updateKinematicYawRate(double yaw_rate, double variance) = 0;
         virtual void updateGyro(double gyro_z, double variance) = 0;
         virtual void updateGyroBias(double gyro_z, double variance) = 0;
+        virtual void shiftPosition(double dx, double dy) = 0;
         virtual Estimate estimate() const = 0;
         virtual std::vector<StateVector> particles() const { return {}; }
     };
@@ -75,6 +76,7 @@ namespace ferrari_localization
         void updateKinematicYawRate(double yaw_rate, double variance) override;
         void updateGyro(double gyro_z, double variance) override;
         void updateGyroBias(double gyro_z, double variance) override;
+        void shiftPosition(double dx, double dy) override;
         Estimate estimate() const override;
 
     private:
@@ -96,6 +98,7 @@ namespace ferrari_localization
         void updateKinematicYawRate(double yaw_rate, double variance) override;
         void updateGyro(double gyro_z, double variance) override;
         void updateGyroBias(double gyro_z, double variance) override;
+        void shiftPosition(double dx, double dy) override;
         Estimate estimate() const override;
         std::vector<StateVector> particles() const override;
 

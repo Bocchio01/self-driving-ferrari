@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -11,11 +12,13 @@
 #include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/imu.hpp>
+#include <sensor_msgs/msg/laser_scan.hpp>
 #include <tf2_ros/buffer.hpp>
 #include <tf2_ros/transform_broadcaster.hpp>
 #include <tf2_ros/transform_listener.hpp>
 
 #include "ferrari_localization/msg/filter_state.hpp"
+#include "ferrari_localization/stall_detector.hpp"
 #include "ferrari_localization/state_estimator.hpp"
 
 using namespace ferrari_localization;
@@ -74,6 +77,18 @@ public:
 
         tf_buffer_ = std::make_unique<tf2_ros::Buffer>(this->get_clock());
         tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_, true, true);
+
+        if (this->declare_parameter<bool>("stall_detection", true))
+        {
+            StallParams stall;
+            stall.window_s = this->declare_parameter<double>("stall_window_s", stall.window_s);
+            stall.min_expected_motion = this->declare_parameter<double>("stall_min_expected_motion", stall.min_expected_motion);
+            stall.max_still_residual = this->declare_parameter<double>("stall_max_still_residual", stall.max_still_residual);
+            stall.residual_ratio = this->declare_parameter<double>("stall_residual_ratio", stall.residual_ratio);
+            stall.confirm_scans = static_cast<int>(this->declare_parameter<int>("stall_confirm_scans", stall.confirm_scans));
+            stall_detector_ = std::make_unique<StallDetector>(stall);
+            scan_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>("scan", rclcpp::SensorDataQoS(), std::bind(&LocalizationNode::scanCallback, this, std::placeholders::_1));
+        }
 
         imu_sub_ = this->create_subscription<sensor_msgs::msg::Imu>("imu", rclcpp::SensorDataQoS(), std::bind(&LocalizationNode::imuCallback, this, std::placeholders::_1));
         wheel_odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>("wheel_odom", 20, std::bind(&LocalizationNode::wheelOdomCallback, this, std::placeholders::_1));
@@ -138,10 +153,70 @@ private:
         return imu_rotation_.has_value();
     }
 
+    void scanCallback(const sensor_msgs::msg::LaserScan::SharedPtr msg)
+    {
+        if (!lidar_pose_ready_)
+        {
+            try
+            {
+                const auto t = tf_buffer_->lookupTransform(base_frame_, msg->header.frame_id, tf2::TimePointZero).transform;
+                const Eigen::Quaterniond rotation(t.rotation.w, t.rotation.x, t.rotation.y, t.rotation.z);
+                stall_detector_->setSensorPose(Eigen::Vector2d(t.translation.x, t.translation.y), rotation.toRotationMatrix().topLeftCorner<2, 2>());
+                lidar_pose_ready_ = true;
+            }
+            catch (const tf2::TransformException &e)
+            {
+                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "Stall detection waiting: %s", e.what());
+                return;
+            }
+        }
+
+        const RangeScan scan{msg->angle_min, msg->angle_increment, msg->ranges};
+        const bool was_stalled = stalled_;
+        stalled_ = stall_detector_->addScan(rclcpp::Time(msg->header.stamp).seconds(), scan);
+        last_scan_time_ = this->now();
+        if (stalled_ && !was_stalled)
+        {
+            rewind(stall_detector_->stillSince());
+            RCLCPP_WARN(this->get_logger(), "Wheels turning but the car is not moving: ignoring wheel odometry");
+        }
+        else if (!stalled_ && was_stalled)
+        {
+            RCLCPP_INFO(this->get_logger(), "Car moving again: wheel odometry restored");
+        }
+    }
+
+    void rewind(double stamp_s)
+    {
+        const auto past = std::find_if(trail_.begin(), trail_.end(), [stamp_s](const Trail &t)
+                                       { return t.stamp >= stamp_s; });
+        if (past == trail_.end())
+        {
+            return;
+        }
+        const Estimate now = estimator_->estimate();
+        estimator_->shiftPosition(past->x - now.state(X), past->y - now.state(Y));
+        trail_.clear();
+    }
+
     void wheelOdomCallback(const nav_msgs::msg::Odometry::SharedPtr msg)
     {
+        const rclcpp::Time now = this->now();
+        if (stall_detector_ && started_)
+        {
+            const double dt = (now - last_wheel_time_).seconds();
+            const double yaw_rate = std::isfinite(measured_gyro_z_) ? measured_gyro_z_ - estimator_->estimate().state(GYRO_BIAS) : msg->twist.twist.angular.z;
+            if (dt > 0.0 && dt < wheel_timeout_)
+            {
+                stall_detector_->addMotion(dt, msg->twist.twist.linear.x, yaw_rate);
+            }
+            if (stalled_ && (now - last_scan_time_).seconds() > 1.0)
+            {
+                stalled_ = false;
+            }
+        }
         last_wheel_speed_ = msg->twist.twist.linear.x;
-        last_wheel_time_ = this->now();
+        last_wheel_time_ = now;
 
         if (!started_)
         {
@@ -154,6 +229,11 @@ private:
         const double speed_variance = msg->twist.covariance[0] > 0.0 ? msg->twist.covariance[0] : default_speed_variance_;
         const double yaw_rate_variance = msg->twist.covariance[35] > 0.0 ? msg->twist.covariance[35] : default_yaw_rate_variance_;
 
+        if (stalled_)
+        {
+            estimator_->updateWheelSpeed(0.0, speed_variance);
+            return;
+        }
         estimator_->updateWheelSpeed(last_wheel_speed_, speed_variance);
         estimator_->updateKinematicYawRate(msg->twist.twist.angular.z, yaw_rate_variance);
     }
@@ -162,6 +242,12 @@ private:
     {
         const Estimate e = estimator_->estimate();
         const double yaw = e.state(YAW);
+
+        trail_.push_back({stamp.seconds(), e.state(X), e.state(Y)});
+        while (stamp.seconds() - trail_.front().stamp > 3.0)
+        {
+            trail_.pop_front();
+        }
 
         nav_msgs::msg::Odometry odom;
         odom.header.stamp = stamp;
@@ -232,6 +318,7 @@ private:
         msg.measured_wheel_speed = last_wheel_speed_;
         msg.measured_kinematic_yaw_rate = measured_kinematic_yaw_rate_;
         msg.measured_gyro_z = measured_gyro_z_;
+        msg.wheels_stalled = stalled_;
         state_pub_->publish(msg);
     }
 
@@ -275,6 +362,17 @@ private:
     rclcpp::Publisher<geometry_msgs::msg::PoseArray>::SharedPtr particles_pub_;
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr wheel_odom_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
+    std::unique_ptr<StallDetector> stall_detector_;
+    rclcpp::Time last_scan_time_{0, 0, RCL_ROS_TIME};
+    bool lidar_pose_ready_ = false;
+    bool stalled_ = false;
+
+    struct Trail
+    {
+        double stamp, x, y;
+    };
+    std::deque<Trail> trail_;
 
     std::string odom_frame_;
     std::string base_frame_;
