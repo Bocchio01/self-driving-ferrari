@@ -18,7 +18,7 @@
 #include "network/publishers/odom.hpp"
 #include "network/publishers/imu.hpp"
 
-#define CRASH_THRESHOLD powf(2.5, 2) // (2.5G)^2 Threshold for triggering a crash event
+#define CRASH_THRESHOLD powf(1.8, 2) // (1.8G)^2 Threshold for triggering a crash event
 #define CONTROL_LOOP_IRQ_PRIORITY 208
 
 // Vehicle
