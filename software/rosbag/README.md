@@ -1,0 +1,10 @@
+# Recorded bags
+
+The bags are not tracked by git, this index is. Record with `scripts/record_bag.sh`, which names the folder, stores the description and the commit in the bag metadata and adds a row here. Fill in the result afterwards.
+
+| Bag | Commit | What was being tested | Result |
+|---|---|---|---|
+| 2026-12-27_1559_overlapping-maps | ca8d3fd | First autonomous run with loop closure | Two overlapping maps: wheels slipping on carpets |
+| 2026-12-27_1846_wheel-slip-and-relocalization | 4916e77 | Stall detection, gyro fusion, moving the car by hand | Final error 1.4 cm and 0.9 deg, slip ignored, one loop closure |
+| 2026-12-27_2040_start-from-standstill | c78a414 | Starting from standstill with every controller | Starts in 0.3-0.9 s, stops 14-28 cm past the goal |
+| 2026-12-27_2148_arrival-and-impacts | 7dee6c6 | Arrival, reverse, curves, impact detection | Arrival within 2 cm (median), 7 impacts in autonomous modes |
