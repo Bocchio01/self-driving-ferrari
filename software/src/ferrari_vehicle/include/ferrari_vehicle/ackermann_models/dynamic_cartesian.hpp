@@ -36,9 +36,9 @@ namespace vehicle_models::ackermann::dynamic_cartesian
     struct Params
     {
         double mass{0.94};
-        double wheelbase{0.26};
-        double distance_cg_front{0.13};         // lf: CG to front axle
-        double distance_cg_rear{0.13};          // lr: CG to rear axle
+        double wheelbase{0.218};
+        double distance_cg_front{0.109};        // lf: CG to front axle
+        double distance_cg_rear{0.109};         // lr: CG to rear axle
         double cornering_stiffness_front{15.7}; // Cf
         double cornering_stiffness_rear{15.7};  // Cr
         double max_accel{4.0};

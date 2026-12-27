@@ -51,6 +51,8 @@ LifecycleNodeInterface::CallbackReturn MpcControllerNode::on_configure(const rcl
     params.cornering_stiffness_front = this->get_parameter("cornering_stiffness").as_double();
     params.cornering_stiffness_rear = params.cornering_stiffness_front;
     params.wheelbase = wheelbase_;
+    params.distance_cg_front = wheelbase_ / 2.0;
+    params.distance_cg_rear = wheelbase_ / 2.0;
     params.max_steer = max_steering_angle_;
     params.max_accel = max_longitudinal_acceleration_;
     model_ = dynamic_cartesian::Model(params);
