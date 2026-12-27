@@ -10,8 +10,8 @@ Controller::Controller(const std::string &cmd_pub_name, const std::string &node_
     max_steering_angle_ = this->declare_parameter<double>("max_steering_angle", 0.3448);
     max_speed_ = this->declare_parameter<double>("max_speed", 1.0);
     max_lateral_acceleration_ = this->declare_parameter<double>("max_lateral_acceleration", 3.0);
-    max_longitudinal_acceleration_ = this->declare_parameter<double>("max_longitudinal_acceleration", 8.0);
-    max_longitudinal_deceleration_ = this->declare_parameter<double>("max_longitudinal_deceleration", 12.0);
+    max_longitudinal_acceleration_ = this->declare_parameter<double>("max_longitudinal_acceleration", 1.5);
+    max_longitudinal_deceleration_ = this->declare_parameter<double>("max_longitudinal_deceleration", 1.0);
     wheelbase_ = this->declare_parameter<double>("wheelbase", 0.218);
     track_width_ = this->declare_parameter<double>("track_width", 0.135);
     wheel_diameter_ = this->declare_parameter<double>("wheel_diameter", 0.0575);

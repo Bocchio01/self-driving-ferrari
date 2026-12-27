@@ -23,9 +23,6 @@ private:
     double ki_{0.0};
     double kd_{0.0};
 
-    double max_acceleration_{0.0};
-    double max_braking_{0.0};
-
     double integral_error_{0.0};
     double previous_error_{0.0};
     bool has_previous_error_{false};

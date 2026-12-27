@@ -63,8 +63,8 @@ protected:
     double max_steering_angle_ = 0.3448;
     double max_speed_ = 1.0;
     double max_lateral_acceleration_ = 3.0;
-    double max_longitudinal_acceleration_ = 8.0;
-    double max_longitudinal_deceleration_ = 12.0;
+    double max_longitudinal_acceleration_ = 1.5;
+    double max_longitudinal_deceleration_ = 1.0;
     double wheelbase_ = 0.218;
     double track_width_ = 0.135;
     double wheel_diameter_ = 0.0575;

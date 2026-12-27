@@ -11,8 +11,6 @@ LongitudinalPidControllerNode::LongitudinalPidControllerNode(const rclcpp::NodeO
     this->declare_parameter<double>("kp", 1.0);
     this->declare_parameter<double>("ki", 0.1);
     this->declare_parameter<double>("kd", 0.05);
-    this->declare_parameter<double>("max_acceleration", 3.0);
-    this->declare_parameter<double>("max_braking", -5.0);
 }
 
 rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn
@@ -27,8 +25,6 @@ LongitudinalPidControllerNode::on_configure(const rclcpp_lifecycle::State &state
     kp_ = this->get_parameter("kp").as_double();
     ki_ = this->get_parameter("ki").as_double();
     kd_ = this->get_parameter("kd").as_double();
-    max_acceleration_ = this->get_parameter("max_acceleration").as_double();
-    max_braking_ = this->get_parameter("max_braking").as_double();
 
     // Reset PID states upon configuration
     integral_error_ = 0.0;
@@ -70,7 +66,7 @@ void LongitudinalPidControllerNode::computeControlCommand()
     has_previous_error_ = true;
 
     double unsaturated_acceleration = (kp_ * error) + (ki_ * integral_error_) + (kd_ * derivative);
-    double acceleration_cmd = std::clamp(unsaturated_acceleration, max_braking_, max_acceleration_);
+    double acceleration_cmd = std::clamp(unsaturated_acceleration, -max_longitudinal_deceleration_, max_longitudinal_acceleration_);
 
     if (acceleration_cmd == unsaturated_acceleration)
     {

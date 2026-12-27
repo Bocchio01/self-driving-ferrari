@@ -20,8 +20,8 @@ TrajectoryGeneratorNode::TrajectoryGeneratorNode(const rclcpp::NodeOptions &opti
     this->max_speed_ = this->declare_parameter("max_speed", 1.0);                                          // m/s
     this->max_reverse_speed_ = this->declare_parameter("max_reverse_speed", 0.4);                          // m/s
     this->max_lateral_acceleration_ = this->declare_parameter("max_lateral_acceleration", 3.0);            // m/s^2 (lateral grip)
-    this->max_longitudinal_acceleration_ = this->declare_parameter("max_longitudinal_acceleration", 8.0);  // m/s^2 (throttle)
-    this->max_longitudinal_deceleration_ = this->declare_parameter("max_longitudinal_deceleration", 12.0); // m/s^2 (brakes)
+    this->max_longitudinal_acceleration_ = this->declare_parameter("max_longitudinal_acceleration", 1.5);  // m/s^2 (throttle)
+    this->max_longitudinal_deceleration_ = this->declare_parameter("max_longitudinal_deceleration", 1.0);  // m/s^2 (brakes)
 
     local_path_sub_ = this->create_subscription<nav_msgs::msg::Path>("local_path", 10, std::bind(&TrajectoryGeneratorNode::localPathCallback, this, std::placeholders::_1));
     trajectory_pub_ = this->create_publisher<ferrari_planning::msg::Trajectory>("local_trajectory", 10);

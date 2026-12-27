@@ -66,7 +66,7 @@ LifecycleNodeInterface::CallbackReturn MpcControllerNode::on_configure(const rcl
 
     Eigen::VectorXd u_min(2), u_max(2);
     const double accel_limit = std::min(max_longitudinal_acceleration_, friction_coefficient_ * gravity_);
-    u_min << -accel_limit, -max_steering_angle_;
+    u_min << -std::min(max_longitudinal_deceleration_, friction_coefficient_ * gravity_), -max_steering_angle_;
     u_max << accel_limit, max_steering_angle_;
 
     mpc_solver_ = std::make_unique<MpcSolver>(6, 2, Np_, Nc_);
