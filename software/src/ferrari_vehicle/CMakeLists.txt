@@ -12,6 +12,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rcl_interfaces REQUIRED)
 find_package(ackermann_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
@@ -54,6 +55,7 @@ target_link_libraries(odom_proxy_node
     rclcpp::rclcpp
     nav_msgs::nav_msgs
     sensor_msgs::sensor_msgs
+    rcl_interfaces::rcl_interfaces
     ${cpp_typesupport_target}
 )
 

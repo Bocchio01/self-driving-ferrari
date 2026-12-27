@@ -2,6 +2,7 @@
 
 #include <rclcpp/rclcpp.hpp>
 #include <nav_msgs/msg/odometry.hpp>
+#include <rcl_interfaces/msg/log.hpp>
 
 #include "ferrari_vehicle/msg/odom_lite.hpp"
 
@@ -24,9 +25,18 @@ public:
 
         odom_pub_ = this->create_publisher<nav_msgs::msg::Odometry>("odom", 10);
         odom_lite_sub_ = this->create_subscription<ferrari_vehicle::msg::OdomLite>("odom_lite", rclcpp::SensorDataQoS(), std::bind(&OdomProxyNode::odom_lite_callback, this, std::placeholders::_1));
+        rosout_sub_ = this->create_subscription<rcl_interfaces::msg::Log>("/rosout", rclcpp::QoS(10), std::bind(&OdomProxyNode::rosout_callback, this, std::placeholders::_1));
     }
 
 private:
+    void rosout_callback(const rcl_interfaces::msg::Log::SharedPtr msg)
+    {
+        if (msg->name == "ferrari_node" && msg->level >= rcl_interfaces::msg::Log::WARN)
+        {
+            RCLCPP_WARN(this->get_logger(), "Teensy: %s", msg->msg.c_str());
+        }
+    }
+
     void odom_lite_callback(const ferrari_vehicle::msg::OdomLite::SharedPtr msg)
     {
         nav_msgs::msg::Odometry odom;
@@ -46,6 +56,7 @@ private:
 
     rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
     rclcpp::Subscription<ferrari_vehicle::msg::OdomLite>::SharedPtr odom_lite_sub_;
+    rclcpp::Subscription<rcl_interfaces::msg::Log>::SharedPtr rosout_sub_;
 };
 
 int main(int argc, char *argv[])

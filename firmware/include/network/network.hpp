@@ -98,16 +98,16 @@ public:
         rcutils_logging_set_output_handler(Network::rosout_log_handler);
 
         // Allocate memory for rosout message fields
-        rosout_msg.msg.data = (char *)malloc(128 * sizeof(char));
+        rosout_msg.msg.data = (char *)calloc(128, sizeof(char));
         rosout_msg.msg.capacity = 128;
 
-        rosout_msg.name.data = (char *)malloc(32 * sizeof(char));
+        rosout_msg.name.data = (char *)calloc(32, sizeof(char));
         rosout_msg.name.capacity = 32;
 
-        rosout_msg.file.data = (char *)malloc(32 * sizeof(char));
+        rosout_msg.file.data = (char *)calloc(32, sizeof(char));
         rosout_msg.file.capacity = 32;
 
-        rosout_msg.function.data = (char *)malloc(32 * sizeof(char));
+        rosout_msg.function.data = (char *)calloc(32, sizeof(char));
         rosout_msg.function.capacity = 32;
 
         state_ = AgentState::WAITING_AGENT;

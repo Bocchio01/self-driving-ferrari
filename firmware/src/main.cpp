@@ -43,6 +43,8 @@ PublisherImu publisher_imu(imu, 50.0f);
 // Hardware Timer
 IntervalTimer control_loop_timer;
 
+volatile float crash_acceleration = 0.0f;
+
 void controlLoop();
 void triggerControlLoop();
 
@@ -93,6 +95,12 @@ void loop()
 
     if (network.isConnected())
     {
+        if (crash_acceleration > 0.0f)
+        {
+            RCUTILS_LOG_WARN_NAMED("ferrari_node", "Impact detected (%.1f g): actuators disarmed", static_cast<double>(crash_acceleration));
+            crash_acceleration = 0.0f;
+        }
+
         publisher_odometry.publish();
         publisher_imu.publish();
     }
@@ -116,7 +124,10 @@ void controlLoop()
     // Crash Detection: Trigger crash on sudden lateral (Y) or longitudinal (X) spikes
     if (powf(imu.data().accel_x, 2) + powf(imu.data().accel_y, 2) > CRASH_THRESHOLD)
     {
-        // SerialUSB1.println("Crash detected! Executing emergency stop.");
+        if (ferrari.isArmed())
+        {
+            crash_acceleration = sqrtf(powf(imu.data().accel_x, 2) + powf(imu.data().accel_y, 2));
+        }
         ferrari.executeEmergencyStop();
         ferrari.disarm();
     }
