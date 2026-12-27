@@ -20,6 +20,11 @@ void MpcSolver::setCosts(const Eigen::VectorXd &Q, const Eigen::VectorXd &R, con
     R_ = R;
     QN_ = QN;
     S_ = S;
+    if (initialized_)
+    {
+        buildHessian();
+        solver_.updateHessianMatrix(hessian_);
+    }
 }
 
 void MpcSolver::setBounds(const Eigen::VectorXd &x_min, const Eigen::VectorXd &x_max,
