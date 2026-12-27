@@ -1,5 +1,6 @@
 #include "ferrari_mapping/scan_matcher.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace ferrari_mapping
@@ -84,5 +85,98 @@ namespace ferrari_mapping
         result.score = dataScore(field, points_base, refined, true);
         result.ok = result.score >= params_.min_score;
         return result;
+    }
+
+    bool distinctPoses(const Pose2D &a, const Pose2D &b)
+    {
+        return std::hypot(a.x - b.x, a.y - b.y) > 0.3 || std::abs(normalizeAngle(a.yaw - b.yaw)) > 0.2;
+    }
+
+    std::vector<MatchResult> ScanMatcher::search(const LikelihoodField &field, const std::vector<Eigen::Vector2d> &points_base, const Pose2D &center, const SearchWindow &window, size_t count) const
+    {
+        std::vector<MatchResult> selected;
+        if (field.empty() || points_base.empty())
+        {
+            return selected;
+        }
+
+        std::vector<Eigen::Vector2d> points;
+        const size_t stride = std::max<size_t>(1, points_base.size() / 72);
+        for (size_t i = 0; i < points_base.size(); i += stride)
+        {
+            points.push_back(points_base[i]);
+        }
+
+        const int nxy = static_cast<int>(std::round(window.linear / window.step));
+        const int nth = static_cast<int>(std::round(window.angular / window.angle_step));
+        const int block = std::max(1, static_cast<int>(std::round(0.3 / window.step)));
+        const int blocks = (2 * nxy + 1 + block - 1) / block;
+        const int turn_block = std::max(1, static_cast<int>(std::round(0.2 / window.angle_step)));
+
+        std::vector<MatchResult> best(static_cast<size_t>(blocks) * blocks);
+        std::vector<MatchResult> candidates;
+        std::vector<Eigen::Vector2d> rotated(points.size());
+        for (int it = -nth; it <= nth; ++it)
+        {
+            if ((it + nth) % turn_block == 0)
+            {
+                for (const auto &b : best)
+                {
+                    if (b.score > 0.0)
+                    {
+                        candidates.push_back(b);
+                    }
+                }
+                std::fill(best.begin(), best.end(), MatchResult());
+            }
+            const double yaw = normalizeAngle(center.yaw + it * window.angle_step);
+            const double c = std::cos(yaw), s = std::sin(yaw);
+            for (size_t i = 0; i < points.size(); ++i)
+            {
+                rotated[i] = Eigen::Vector2d(c * points[i].x() - s * points[i].y(), s * points[i].x() + c * points[i].y());
+            }
+            for (int ix = -nxy; ix <= nxy; ++ix)
+            {
+                for (int iy = -nxy; iy <= nxy; ++iy)
+                {
+                    const double x = center.x + ix * window.step, y = center.y + iy * window.step;
+                    double sum = 0.0;
+                    for (const auto &p : rotated)
+                    {
+                        sum += field.nearest(x + p.x(), y + p.y());
+                    }
+                    const double score = sum / static_cast<double>(points.size());
+                    MatchResult &slot = best[static_cast<size_t>((ix + nxy) / block) * blocks + (iy + nxy) / block];
+                    if (score > slot.score)
+                    {
+                        slot = {{x, y, yaw}, score, true};
+                    }
+                }
+            }
+        }
+        for (const auto &b : best)
+        {
+            if (b.score > 0.0)
+            {
+                candidates.push_back(b);
+            }
+        }
+
+        std::sort(candidates.begin(), candidates.end(), [](const MatchResult &a, const MatchResult &b)
+                  { return a.score > b.score; });
+        for (const auto &candidate : candidates)
+        {
+            const bool separate = std::all_of(selected.begin(), selected.end(), [&](const MatchResult &other)
+                                              { return distinctPoses(candidate.pose, other.pose); });
+            if (separate)
+            {
+                selected.push_back(candidate);
+                if (selected.size() >= count)
+                {
+                    break;
+                }
+            }
+        }
+        return selected;
     }
 }

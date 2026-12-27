@@ -22,6 +22,16 @@ namespace ferrari_mapping
         double keyframe_angle = 0.087;
         int bootstrap_scans = 3;
         bool mapping = true;
+        bool relocalization = true;
+        double lost_inlier_ratio = 0.5;
+        int lost_scans = 5;
+        int relocalize_interval = 5;
+        double accept_score = 0.5;
+        double accept_inlier_ratio = 0.75;
+        double accept_known_ratio = 0.6;
+        double ambiguity_ratio = 0.85;
+        SearchWindow narrow_search{1.5, 0.8, 0.10, 0.05};
+        SearchWindow wide_search{4.0, 3.14159, 0.15, 0.07};
     };
 
     struct SlamResult
@@ -31,6 +41,10 @@ namespace ferrari_mapping
         double score = 0.0;
         bool matched = false;
         bool keyframe = false;
+        double inlier_ratio = 1.0;
+        bool suspect = false;
+        bool lost = false;
+        bool relocalized = false;
     };
 
     class SlamCore
@@ -46,8 +60,17 @@ namespace ferrari_mapping
         const OccupancyGrid &grid() const { return grid_; }
         const Pose2D &mapToOdom() const { return map_to_odom_; }
         size_t keyframeCount() const { return keyframes_; }
+        size_t relocalizationCount() const { return relocalizations_; }
 
     private:
+        struct Agreement
+        {
+            double known_ratio = 0.0;
+            double inlier_ratio = 1.0;
+        };
+
+        Agreement assess(const std::vector<Eigen::Vector2d> &points_base, const Pose2D &pose_map, const LikelihoodField &field) const;
+        bool locate(const std::vector<Eigen::Vector2d> &points_base, const Pose2D &center, const SearchWindow &window, Pose2D &found) const;
         void integrate(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_map);
 
         SlamParams params_;
@@ -59,6 +82,9 @@ namespace ferrari_mapping
         bool has_keyframe_ = false;
         size_t keyframes_ = 0;
         int scans_ = 0;
+        int suspect_scans_ = 0;
+        int attempts_ = 0;
+        size_t relocalizations_ = 0;
     };
 
     bool saveMap(const OccupancyGrid &grid, const std::string &prefix);

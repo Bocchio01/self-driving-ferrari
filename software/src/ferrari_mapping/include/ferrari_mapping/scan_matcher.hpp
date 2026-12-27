@@ -32,12 +32,23 @@ namespace ferrari_mapping
         bool ok = false;
     };
 
+    struct SearchWindow
+    {
+        double linear = 1.5;
+        double angular = 0.8;
+        double step = 0.10;
+        double angle_step = 0.05;
+    };
+
+    bool distinctPoses(const Pose2D &a, const Pose2D &b);
+
     class ScanMatcher
     {
     public:
         explicit ScanMatcher(const MatcherParams &params = MatcherParams());
 
         MatchResult match(const LikelihoodField &field, const std::vector<Eigen::Vector2d> &points_base, const Pose2D &prediction) const;
+        std::vector<MatchResult> search(const LikelihoodField &field, const std::vector<Eigen::Vector2d> &points_base, const Pose2D &center, const SearchWindow &window, size_t count) const;
 
     private:
         double dataScore(const LikelihoodField &field, const std::vector<Eigen::Vector2d> &points, const Pose2D &pose, bool smooth) const;

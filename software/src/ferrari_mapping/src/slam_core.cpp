@@ -1,5 +1,6 @@
 #include "ferrari_mapping/slam_core.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -15,6 +16,70 @@ namespace ferrari_mapping
         grid_ = grid;
         field_ = LikelihoodField();
         has_keyframe_ = false;
+        suspect_scans_ = 0;
+        attempts_ = 0;
+    }
+
+    SlamCore::Agreement SlamCore::assess(const std::vector<Eigen::Vector2d> &points_base, const Pose2D &pose_map, const LikelihoodField &field) const
+    {
+        const double c = std::cos(pose_map.yaw), s = std::sin(pose_map.yaw);
+        const double inlier_value = std::exp(-0.5 * 1.5 * 1.5);
+        size_t known = 0, inliers = 0;
+        for (const auto &p : points_base)
+        {
+            const double x = pose_map.x + c * p.x() - s * p.y(), y = pose_map.y + s * p.x() + c * p.y();
+            int ix, iy;
+            if (!grid_.worldToCell(x, y, ix, iy) || grid_.logOdds().at<float>(iy, ix) == 0.0f)
+            {
+                continue;
+            }
+            ++known;
+            inliers += field.bilinear(x, y) >= inlier_value ? 1 : 0;
+        }
+        Agreement agreement;
+        if (!points_base.empty())
+        {
+            agreement.known_ratio = static_cast<double>(known) / points_base.size();
+        }
+        if (known >= std::max<size_t>(50, points_base.size() / 5))
+        {
+            agreement.inlier_ratio = static_cast<double>(inliers) / known;
+        }
+        return agreement;
+    }
+
+    bool SlamCore::locate(const std::vector<Eigen::Vector2d> &points_base, const Pose2D &center, const SearchWindow &window, Pose2D &found) const
+    {
+        LikelihoodField coarse;
+        coarse.update(grid_, center.x, center.y, params_.likelihood_radius + window.linear, 2.0 * params_.likelihood_sigma);
+
+        LikelihoodField fine;
+        fine.update(grid_, center.x, center.y, params_.likelihood_radius + window.linear, params_.likelihood_sigma);
+
+        std::vector<MatchResult> refined;
+        for (const auto &candidate : matcher_.search(coarse, points_base, center, window, 8))
+        {
+            MatchResult result = matcher_.match(fine, points_base, candidate.pose);
+            const Agreement agreement = assess(points_base, result.pose, fine);
+            result.ok = result.score >= params_.accept_score && agreement.inlier_ratio >= params_.accept_inlier_ratio && agreement.known_ratio >= params_.accept_known_ratio;
+            refined.push_back(result);
+        }
+
+        const auto best = std::max_element(refined.begin(), refined.end(), [](const MatchResult &a, const MatchResult &b)
+                                           { return a.score < b.score; });
+        if (best == refined.end() || !best->ok)
+        {
+            return false;
+        }
+        for (const auto &other : refined)
+        {
+            if (distinctPoses(best->pose, other.pose) && other.score > params_.ambiguity_ratio * best->score)
+            {
+                return false;
+            }
+        }
+        found = best->pose;
+        return true;
     }
 
     void SlamCore::integrate(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_map)
@@ -51,10 +116,49 @@ namespace ferrari_mapping
             const MatchResult match = matcher_.match(field_, points_base, pose_map);
             result.score = match.score;
             result.matched = match.ok;
-            if (match.ok)
+            const Pose2D candidate = match.ok ? match.pose : pose_map;
+            if (params_.relocalization)
             {
-                pose_map = match.pose;
-                map_to_odom_ = compose(pose_map, inverse(pose_odom));
+                result.inlier_ratio = assess(points_base, candidate, field_).inlier_ratio;
+                result.suspect = result.inlier_ratio < params_.lost_inlier_ratio;
+            }
+            if (result.suspect)
+            {
+                result.matched = false;
+                ++suspect_scans_;
+            }
+            else
+            {
+                suspect_scans_ = 0;
+                attempts_ = 0;
+                if (match.ok)
+                {
+                    pose_map = match.pose;
+                    map_to_odom_ = compose(pose_map, inverse(pose_odom));
+                }
+            }
+            result.lost = suspect_scans_ >= params_.lost_scans;
+            if (result.lost && (suspect_scans_ - params_.lost_scans) % params_.relocalize_interval == 0)
+            {
+                const SearchWindow &window = attempts_++ % 2 == 0 ? params_.narrow_search : params_.wide_search;
+                Pose2D found;
+                if (locate(points_base, pose_map, window, found))
+                {
+                    pose_map = found;
+                    map_to_odom_ = compose(pose_map, inverse(pose_odom));
+                    field_.update(grid_, pose_map.x, pose_map.y, params_.likelihood_radius, params_.likelihood_sigma);
+                    last_keyframe_ = pose_map;
+                    has_keyframe_ = true;
+                    suspect_scans_ = 0;
+                    attempts_ = 0;
+                    ++relocalizations_;
+                    result.lost = false;
+                    result.suspect = false;
+                    result.relocalized = true;
+                    result.pose_map = pose_map;
+                    result.map_to_odom = map_to_odom_;
+                    return result;
+                }
             }
         }
 
@@ -62,7 +166,11 @@ namespace ferrari_mapping
         if (params_.mapping)
         {
             const bool bootstrap = scans_ <= params_.bootstrap_scans && !has_map;
-            if (!has_keyframe_ || bootstrap)
+            if (result.suspect)
+            {
+                integrate_now = false;
+            }
+            else if (!has_keyframe_ || bootstrap)
             {
                 integrate_now = true;
             }

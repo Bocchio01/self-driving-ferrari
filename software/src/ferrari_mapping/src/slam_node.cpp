@@ -59,6 +59,9 @@ public:
         params.matcher.min_score = this->declare_parameter<double>("min_match_score", params.matcher.min_score);
         params.keyframe_distance = this->declare_parameter<double>("keyframe_distance", params.keyframe_distance);
         params.mapping = mode != "localization";
+        params.relocalization = this->declare_parameter<bool>("relocalization", params.relocalization);
+        params.lost_inlier_ratio = this->declare_parameter<double>("lost_inlier_ratio", params.lost_inlier_ratio);
+        params.lost_scans = static_cast<int>(this->declare_parameter<int>("lost_scans", params.lost_scans));
         slam_ = std::make_unique<SlamCore>(params);
 
         InflationParams inflation;
@@ -167,6 +170,16 @@ private:
         ++scan_count_;
         matched_count_ += result.matched ? 1 : 0;
         score_sum_ += result.score;
+        if (result.lost && !lost_)
+        {
+            RCLCPP_WARN(get_logger(), "Localization lost (%.0f%% of the known points agree with the map): searching", 100.0 * result.inlier_ratio);
+            lost_ = true;
+        }
+        else if (lost_ && !result.lost && !result.suspect)
+        {
+            RCLCPP_INFO(get_logger(), "Localization recovered%s", result.relocalized ? " by relocalization" : "");
+            lost_ = false;
+        }
     }
 
     static nav_msgs::msg::OccupancyGrid toMessage(const cv::Mat &cost, double origin_x, double origin_y, double resolution, const std::string &frame, const rclcpp::Time &stamp)
@@ -307,6 +320,7 @@ private:
     Eigen::Matrix2d lidar_rotation_ = Eigen::Matrix2d::Identity();
     Eigen::Vector2d lidar_position_ = Eigen::Vector2d::Zero();
     bool lidar_ready_ = false;
+    bool lost_ = false;
     size_t scan_count_ = 0;
     size_t matched_count_ = 0;
     size_t stale_odometry_count_ = 0;

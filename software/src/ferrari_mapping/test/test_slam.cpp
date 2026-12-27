@@ -147,6 +147,7 @@ namespace
         double odom_final_error = 0.0;
         size_t scans = 0;
         size_t matched = 0;
+        size_t relocalizations = 0;
         double process_ms = 0.0;
     };
 
@@ -206,6 +207,7 @@ namespace
             ++result.scans;
             result.matched += step.matched ? 1 : 0;
         }
+        result.relocalizations = slam.relocalizationCount();
         return result;
     }
 }
@@ -218,6 +220,7 @@ TEST(SlamCore, StaysLockedToTheWorldWhileOdometryDrifts)
     EXPECT_LT(result.max_error, 0.10);
     EXPECT_LT(result.final_error, 0.06);
     EXPECT_GT(static_cast<double>(result.matched) / result.scans, 0.95);
+    EXPECT_EQ(result.relocalizations, 0u);
     std::cout << "mean process time ms: " << result.process_ms / result.scans << " scans " << result.scans << " max err " << result.max_error << " final err " << result.final_error << " odom err " << result.odom_final_error << std::endl;
 }
 
@@ -244,4 +247,130 @@ TEST(SlamCore, MapRoundTripsThroughFiles)
     ASSERT_TRUE(loaded.worldToCell(1.0, 0.25, ix, iy));
     EXPECT_LT(loaded.logOdds().at<float>(iy, ix), 0.0f);
     EXPECT_EQ(loaded.width(), grid.width());
+}
+
+namespace
+{
+    Pose2D ellipse(double theta)
+    {
+        const double ax = 4.0, ay = 5.5;
+        return Pose2D{1.8 + ax * std::cos(theta), -4.5 + ay * std::sin(theta), std::atan2(ay * std::cos(theta), -ax * std::sin(theta))};
+    }
+
+    struct Recovery
+    {
+        int scans = -1;
+        double error = 0.0;
+        double yaw_error = 0.0;
+        double slowest_ms = 0.0;
+    };
+
+    Recovery recover(SlamCore &slam, const std::vector<Segment> &world, const Pose2D &error_in_pose, double theta, int limit = 40)
+    {
+        std::mt19937 rng(23);
+        const Pose2D start = ellipse(0.0);
+        const auto odomAt = [&](const Pose2D &truth)
+        { return compose(inverse(start), truth); };
+
+        const Pose2D first = ellipse(theta);
+        const Pose2D wrong{first.x + error_in_pose.x, first.y + error_in_pose.y, first.yaw + error_in_pose.yaw};
+        slam.setMapToOdom(compose(wrong, inverse(odomAt(first))));
+
+        Recovery recovery;
+        for (int k = 0; k < limit; ++k)
+        {
+            const Pose2D truth = ellipse(theta + 0.01 * k);
+            const auto scan = simulateScan(world, truth, rng);
+            const auto t0 = std::chrono::steady_clock::now();
+            const SlamResult step = slam.process(scan, kLidarInBase, odomAt(truth));
+            recovery.slowest_ms = std::max(recovery.slowest_ms, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+            recovery.error = std::hypot(step.pose_map.x - truth.x, step.pose_map.y - truth.y);
+            recovery.yaw_error = std::abs(normalizeAngle(step.pose_map.yaw - truth.yaw));
+            if (step.relocalized)
+            {
+                recovery.scans = k + 1;
+                break;
+            }
+        }
+        return recovery;
+    }
+
+    void buildMap(SlamCore &slam, const std::vector<Segment> &world)
+    {
+        std::mt19937 rng(11);
+        const Pose2D start = ellipse(0.0);
+        slam.setMapToOdom(start);
+        for (double theta = 0.0; theta <= 2.0 * M_PI; theta += 0.016)
+        {
+            const Pose2D truth = ellipse(theta);
+            slam.process(simulateScan(world, truth, rng), kLidarInBase, compose(inverse(start), truth));
+        }
+    }
+}
+
+TEST(SlamCore, RecoversAfterTheEstimateJumpsAway)
+{
+    const auto world = hallWorld();
+    for (const Pose2D &jump : {Pose2D{0.8, -0.6, 0.4}, Pose2D{-1.0, 1.0, -0.6}, Pose2D{2.5, 2.0, 2.0}, Pose2D{-3.0, -1.5, M_PI}})
+    {
+        SlamCore slam{SlamParams()};
+        buildMap(slam, world);
+        const Recovery recovery = recover(slam, world, jump, 1.3);
+        std::cout << "jump " << jump.x << " " << jump.y << " " << jump.yaw << ": relocalized after " << recovery.scans << " scans, error " << recovery.error << " m, " << recovery.yaw_error << " rad, slowest scan " << recovery.slowest_ms << " ms" << std::endl;
+        EXPECT_GT(recovery.scans, 0);
+        EXPECT_LT(recovery.error, 0.10);
+        EXPECT_LT(recovery.yaw_error, 0.05);
+    }
+}
+
+TEST(SlamCore, FindsItsPoseInALoadedMapFromAWrongInitialPose)
+{
+    const auto world = hallWorld();
+    SlamCore builder{SlamParams()};
+    buildMap(builder, world);
+
+    SlamParams params;
+    params.mapping = false;
+    SlamCore slam(params);
+    slam.setGrid(builder.grid());
+    slam.setMapToOdom(ellipse(2.5));
+    std::mt19937 rng(2);
+    slam.process(simulateScan(world, ellipse(2.5), rng), kLidarInBase, Pose2D{});
+
+    const Recovery recovery = recover(slam, world, Pose2D{2.0, -1.5, 1.5}, 2.5);
+    EXPECT_GT(recovery.scans, 0);
+    EXPECT_LT(recovery.error, 0.10);
+}
+
+TEST(SlamCore, DoesNotGuessInASymmetricRoom)
+{
+    std::vector<Segment> world;
+    addRectangle(world, 0.0, 0.0, 8.0, 8.0);
+    std::mt19937 rng(4);
+
+    SlamCore slam{SlamParams()};
+    for (int k = 0; k < 40; ++k)
+    {
+        const Pose2D truth{-1.0 + 0.05 * k, 0.0, 0.0};
+        slam.process(simulateScan(world, truth, rng), kLidarInBase, truth);
+    }
+
+    slam.setMapToOdom(Pose2D{0.9, 1.1, 0.7});
+    int relocalized = 0;
+    for (int k = 0; k < 40; ++k)
+    {
+        const Pose2D truth{1.0, 0.0, 0.0};
+        relocalized += slam.process(simulateScan(world, truth, rng), kLidarInBase, truth).relocalized ? 1 : 0;
+    }
+    EXPECT_EQ(relocalized, 0);
+}
+
+TEST(SlamCore, DoesNotIntegrateScansThatDisagreeWithTheMap)
+{
+    const auto world = hallWorld();
+    SlamCore slam{SlamParams()};
+    buildMap(slam, world);
+    const size_t keyframes = slam.keyframeCount();
+    recover(slam, world, Pose2D{1.0, 1.0, 0.8}, 0.7, 4);
+    EXPECT_EQ(slam.keyframeCount(), keyframes);
 }
