@@ -46,7 +46,7 @@ LongitudinalPidControllerNode::on_activate(const rclcpp_lifecycle::State &state)
 void LongitudinalPidControllerNode::computeControlCommand()
 {
     std::lock_guard<std::mutex> lock(local_trajectory_mutex_);
-    if (!is_active_ || local_trajectory_.points.empty() || !inputsFresh())
+    if (!is_active_ || !inputsFresh())
     {
         speed_command_.reset();
         return;

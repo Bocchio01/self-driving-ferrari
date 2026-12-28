@@ -117,6 +117,12 @@ void LocalPlannerNode::publishLocalPath()
     if (global_path_.poses.empty())
     {
         RCLCPP_DEBUG_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Global path is empty. Cannot compute local path.");
+        if (!local_path_.poses.empty())
+        {
+            local_path_.header.stamp = this->now();
+            local_path_.poses.clear();
+            local_path_pub_->publish(local_path_);
+        }
         return;
     }
 
@@ -133,10 +139,7 @@ void LocalPlannerNode::publishLocalPath()
     local_path_ = obstacles_detected_ ? computeLocalPath(lookahead_distance_, point_spacing_) : getLocalPath(lookahead_distance_, point_spacing_);
     global_path_ = stored;
 
-    if (!local_path_.poses.empty())
-    {
-        local_path_pub_->publish(local_path_);
-    }
+    local_path_pub_->publish(local_path_);
 }
 
 void LocalPlannerNode::updateClosestIndex()
