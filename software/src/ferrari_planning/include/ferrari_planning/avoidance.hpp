@@ -17,7 +17,7 @@ namespace ferrari_planning
         double deviation_weight = 0.3;
         double change_weight = 2.0;
         double start_offset_weight = 0.5;
-        std::vector<double> footprint_offsets{0.0, 0.15, 0.30};
+        std::vector<double> footprint_offsets = HybridAStarParams().footprint_offsets;
     };
 
     struct AvoidanceResult

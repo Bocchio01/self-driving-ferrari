@@ -74,7 +74,7 @@ namespace
     {
         for (const auto &p : path)
         {
-            for (double offset : {0.0, 0.15, 0.30})
+            for (double offset : HybridAStarParams().footprint_offsets)
             {
                 const int cost = grid.cost(p.x + std::cos(p.yaw) * offset, p.y + std::sin(p.yaw) * offset);
                 if (cost < 0 || cost >= lethal)
@@ -215,7 +215,7 @@ TEST(Avoidance, FindsTheFirstCollidingPoseOnAPath)
     const size_t index = firstCollisionIndex(base, grid, AvoidanceParams());
 
     ASSERT_LT(index, base.size());
-    EXPECT_NEAR(base[index].x, 2.4 - 0.12 - 0.30, 0.1);
+    EXPECT_NEAR(base[index].x, 2.4 - 0.12 - AvoidanceParams().footprint_offsets.back(), 0.1);
     EXPECT_EQ(firstCollisionIndex(base, centeredGrid({}), AvoidanceParams()), base.size());
 }
 

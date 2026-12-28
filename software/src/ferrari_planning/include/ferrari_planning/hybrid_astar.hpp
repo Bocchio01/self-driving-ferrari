@@ -32,7 +32,7 @@ namespace ferrari_planning
         int yaw_bins = 72;
         int max_expansions = 60000;
         double heuristic_weight = 1.2;
-        std::vector<double> footprint_offsets{0.0, 0.15, 0.30};
+        std::vector<double> footprint_offsets{0.0, 0.06, 0.12, 0.18, 0.24};
         double output_spacing = 0.05;
         double start_clearance_radius = 0.4;
         bool allow_reverse = false;
