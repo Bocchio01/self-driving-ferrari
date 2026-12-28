@@ -364,4 +364,33 @@ namespace ferrari_control::trajectory_utils
         return std::clamp(command + acceleration * dt, measured - max_lead, measured + max_lead);
     }
 
+
+    geometry_msgs::msg::Pose predictPose(const geometry_msgs::msg::Pose &pose, double speed, double steering, double target_steering, double wheelbase, double delay)
+    {
+        if (delay <= 0.0)
+        {
+            return pose;
+        }
+
+        const int steps = static_cast<int>(std::ceil(delay / 0.01));
+        const double dt = delay / steps;
+        const double blend = 1.0 - std::exp(-dt / delay);
+        double x = pose.position.x, y = pose.position.y, yaw = getYawFromPose(pose);
+        for (int i = 0; i < steps; ++i)
+        {
+            steering += (target_steering - steering) * blend;
+            yaw += speed * std::tan(steering) / wheelbase * dt;
+            x += speed * std::cos(yaw) * dt;
+            y += speed * std::sin(yaw) * dt;
+        }
+
+        geometry_msgs::msg::Pose predicted = pose;
+        predicted.position.x = x;
+        predicted.position.y = y;
+        predicted.orientation.x = 0.0;
+        predicted.orientation.y = 0.0;
+        predicted.orientation.z = std::sin(0.5 * yaw);
+        predicted.orientation.w = std::cos(0.5 * yaw);
+        return predicted;
+    }
 } // namespace ferrari_control::trajectory_utils

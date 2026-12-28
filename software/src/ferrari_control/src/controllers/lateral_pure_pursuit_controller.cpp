@@ -40,7 +40,7 @@ void LateralPurePursuitControllerNode::computeControlCommand()
 
     auto target_point = ferrari_control::trajectory_utils::getLookaheadPoint(
         local_trajectory_,
-        odom_.pose.pose,
+        predictedPose(),
         lookahead_distance);
 
     // Pure pursuit steering calculation using LOCAL coordinates

@@ -20,6 +20,7 @@ protected:
 
     std::vector<Eigen::VectorXd> buildReferenceTrajectory(
         const vehicle_models::ackermann::kinematic_acceleration::Model::StateVector &current_state,
+        const geometry_msgs::msg::Pose &pose,
         const ferrari_planning::msg::Trajectory &trajectory) const;
 
 private:

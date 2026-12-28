@@ -63,6 +63,7 @@ add_library(controller_interface src/controller.cpp)
 target_include_directories(controller_interface PUBLIC include)
 target_link_libraries(controller_interface
     PUBLIC
+    trajectory_utils
     rclcpp::rclcpp
     rclcpp_lifecycle::rclcpp_lifecycle
     nav_msgs::nav_msgs

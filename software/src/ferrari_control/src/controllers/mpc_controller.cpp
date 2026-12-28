@@ -68,14 +68,14 @@ LifecycleNodeInterface::CallbackReturn MpcControllerNode::on_configure(const rcl
 }
 
 std::vector<Eigen::VectorXd> MpcControllerNode::buildReferenceTrajectory(
-    const kinematic_acceleration::Model::StateVector &current_state, const ferrari_planning::msg::Trajectory &trajectory) const
+    const kinematic_acceleration::Model::StateVector &current_state, const geometry_msgs::msg::Pose &pose, const ferrari_planning::msg::Trajectory &trajectory) const
 {
     std::vector<Eigen::VectorXd> x_ref;
 
     // 1. Ask the utility namespace for the temporally aligned raw points
     auto horizon_points = ferrari_control::trajectory_utils::getResampledSpatioTemporalHorizon(
         trajectory,
-        odom_.pose.pose,
+        pose,
         control_period_.count(), // You MUST pass dt so the solver scales the distances properly
         Np_);
 
@@ -123,12 +123,13 @@ void MpcControllerNode::computeControlCommand()
     }
 
     const double speed = odom_.twist.twist.linear.x;
+    const auto pose = predictedPose();
     kinematic_acceleration::Model::StateVector x0;
-    x0 << odom_.pose.pose.position.x, odom_.pose.pose.position.y, tf2::getYaw(odom_.pose.pose.orientation), speed;
+    x0 << pose.position.x, pose.position.y, tf2::getYaw(pose.orientation), speed;
 
     const bool reversing = ferrari_control::trajectory_utils::isReversing(current_trajectory);
     const double direction = reversing ? -1.0 : 1.0;
-    const double curvature = ferrari_control::trajectory_utils::pathCurvature(current_trajectory, odom_.pose.pose, 0.1 + 0.15 * std::abs(speed));
+    const double curvature = ferrari_control::trajectory_utils::pathCurvature(current_trajectory, pose, 0.1 + 0.15 * std::abs(speed));
     const double feedforward = std::clamp(std::atan(wheelbase_ * curvature), -max_steering_angle_, max_steering_angle_);
 
     auto x_model = x0;
@@ -140,7 +141,7 @@ void MpcControllerNode::computeControlCommand()
     model_.getLinearized(x_model, u_model, control_period_.count(), A, B);
     const Eigen::VectorXd C = model_.stepImpl(x_model, u_model, control_period_.count()) - (A * x_model);
 
-    auto x_ref = buildReferenceTrajectory(x0, current_trajectory);
+    auto x_ref = buildReferenceTrajectory(x0, pose, current_trajectory);
 
     const double grip_limit = friction_coefficient_ * gravity_;
     const double speed_up = std::min(max_longitudinal_acceleration_, grip_limit);

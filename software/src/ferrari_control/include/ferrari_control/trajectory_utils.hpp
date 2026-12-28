@@ -62,4 +62,6 @@ namespace ferrari_control::trajectory_utils
 
     double pathCurvature(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose, double preview);
 
+    geometry_msgs::msg::Pose predictPose(const geometry_msgs::msg::Pose &pose, double speed, double steering, double target_steering, double wheelbase, double delay);
+
 } // namespace ferrari_control::trajectory_utils

@@ -40,11 +40,12 @@ void LateralStanleyControllerNode::computeControlCommand()
         return;
 
     double current_velocity = odom_.twist.twist.linear.x;
-    double yaw = tf2::getYaw(odom_.pose.pose.orientation);
+    const auto pose = predictedPose();
+    double yaw = tf2::getYaw(pose.orientation);
 
     // 1. Project the rear-axle pose to the front-axle pose
     const bool reversing = ferrari_control::trajectory_utils::isReversing(local_trajectory_);
-    geometry_msgs::msg::Pose front_axle_pose = odom_.pose.pose;
+    geometry_msgs::msg::Pose front_axle_pose = pose;
     if (!reversing)
     {
         front_axle_pose.position.x += wheelbase_ * std::cos(yaw);

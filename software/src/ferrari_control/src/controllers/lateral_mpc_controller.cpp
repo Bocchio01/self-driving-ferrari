@@ -76,18 +76,20 @@ void LateralMpcControllerNode::computeControlCommand()
         current_trajectory = local_trajectory_;
     }
 
+    const auto pose = predictedPose();
+
     // 1. Spatial alignment using the utility namespace
-    ferrari_planning::msg::Trajectory spatial_traj = ferrari_control::trajectory_utils::getTrajectoryHorizonBySpace(odom_.pose.pose, current_trajectory, Np_);
+    ferrari_planning::msg::Trajectory spatial_traj = ferrari_control::trajectory_utils::getTrajectoryHorizonBySpace(pose, current_trajectory, Np_);
 
     // 2. Pure geometry math
-    ferrari_control::trajectory_utils::FrenetError err = ferrari_control::trajectory_utils::computeFrenetError(odom_.pose.pose, spatial_traj);
+    ferrari_control::trajectory_utils::FrenetError err = ferrari_control::trajectory_utils::computeFrenetError(pose, spatial_traj);
 
     auto time_horizon = ferrari_control::trajectory_utils::getResampledSpatioTemporalHorizon(current_trajectory, odom_.pose.pose, control_period_.count(), 1);
     const double v_ref = time_horizon.empty() ? spatial_traj.points[0].velocity.linear.x : time_horizon[0].velocity.linear.x;
 
     const double direction = ferrari_control::trajectory_utils::isReversing(current_trajectory) ? -1.0 : 1.0;
     const double v_model = direction * std::max(std::abs(v_ref), 0.2);
-    const double curvature = ferrari_control::trajectory_utils::pathCurvature(current_trajectory, odom_.pose.pose, 0.1 + 0.15 * std::abs(v_model));
+    const double curvature = ferrari_control::trajectory_utils::pathCurvature(current_trajectory, pose, 0.1 + 0.15 * std::abs(v_model));
     const double feedforward = std::clamp(std::atan(wheelbase_ * curvature), -max_steering_angle_, max_steering_angle_);
     frenet_model_.setCurvatureFunction([curvature](double)
                                        { return curvature; });

@@ -2,6 +2,7 @@
 #include <chrono>
 
 #include "ferrari_control/controller.hpp"
+#include "ferrari_control/trajectory_utils.hpp"
 
 Controller::Controller(const std::string &cmd_pub_name, const std::string &node_name, const rclcpp::NodeOptions &options)
     : rclcpp_lifecycle::LifecycleNode(node_name, options),
@@ -21,11 +22,27 @@ Controller::Controller(const std::string &cmd_pub_name, const std::string &node_
     max_speed_lead_ = this->declare_parameter<double>("max_speed_lead", 0.3);
     speed_lookahead_time_ = this->declare_parameter<double>("speed_lookahead_time", 0.2);
 
+    this->declare_parameter<double>("steering_delay_s", 0.0);
+
     double control_rate_hz_ = this->declare_parameter<double>("control_rate_hz", 50.0);
     control_period_ = std::chrono::duration<double>(1.0 / control_rate_hz_);
 
     odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>("/localization/odom", 10, std::bind(&Controller::odomCallback, this, std::placeholders::_1));
     local_trajectory_sub_ = this->create_subscription<ferrari_planning::msg::Trajectory>("/planning/local_trajectory", 10, std::bind(&Controller::localTrajectoryCallback, this, std::placeholders::_1));
+    applied_cmd_sub_ = this->create_subscription<ackermann_msgs::msg::AckermannDriveStamped>("/vehicle/ackermann_cmd", 10, [this](const ackermann_msgs::msg::AckermannDriveStamped::SharedPtr msg)
+                                                                                           { applied_steering_ = msg->drive.steering_angle; });
+}
+
+geometry_msgs::msg::Pose Controller::predictedPose()
+{
+    const double delay = this->get_parameter("steering_delay_s").as_double();
+    const auto now = this->now();
+    if (delay > 0.0 && steering_time_.nanoseconds() > 0)
+    {
+        steering_estimate_ = applied_steering_ + (steering_estimate_ - applied_steering_) * std::exp(-(now - steering_time_).seconds() / delay);
+    }
+    steering_time_ = now;
+    return ferrari_control::trajectory_utils::predictPose(odom_.pose.pose, odom_.twist.twist.linear.x, steering_estimate_, applied_steering_, wheelbase_, delay);
 }
 
 void Controller::publishCmd(ackermann_msgs::msg::AckermannDriveStamped msg)

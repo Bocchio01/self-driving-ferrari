@@ -27,6 +27,7 @@ protected:
     void publishCmd(ackermann_msgs::msg::AckermannDriveStamped msg);
     virtual void computeControlCommand() = 0;
     bool inputsFresh();
+    geometry_msgs::msg::Pose predictedPose();
 
     // Lifecycle transition hooks
     LifecycleNodeInterface::CallbackReturn on_configure(const rclcpp_lifecycle::State &) override;
@@ -76,4 +77,8 @@ private:
     void localTrajectoryCallback(const ferrari_planning::msg::Trajectory::SharedPtr msg);
 
     rclcpp::TimerBase::SharedPtr control_timer_;
+    rclcpp::Subscription<ackermann_msgs::msg::AckermannDriveStamped>::SharedPtr applied_cmd_sub_;
+    double applied_steering_ = 0.0;
+    double steering_estimate_ = 0.0;
+    rclcpp::Time steering_time_{0, 0, RCL_ROS_TIME};
 };

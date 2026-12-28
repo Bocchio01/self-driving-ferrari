@@ -199,3 +199,21 @@ TEST(PathCurvature, IsSignedWithRespectToTheHeadingInBothDirections)
     EXPECT_NEAR(utils::pathCurvature(backward, makePose(0.0, 0.0, 0.0), 0.2), 2.0, 1e-2);
     EXPECT_NEAR(utils::pathCurvature(makeStraightTrajectory(5, 0.1, 0.8), makePose(0.1, 0.0, 0.0), 0.2), 0.0, 1e-9);
 }
+
+TEST(PredictPose, FollowsTheSpeedAndTheSteeringDuringTheDelay)
+{
+    const auto start = makePose(0.0, 0.0, 0.0);
+    EXPECT_NEAR(utils::predictPose(start, 0.8, 0.3, 0.3, 0.218, 0.0).position.x, 0.0, 1e-9);
+
+    const auto straight = utils::predictPose(start, 0.8, 0.0, 0.0, 0.218, 0.25);
+    EXPECT_NEAR(straight.position.x, 0.2, 1e-9);
+    EXPECT_NEAR(straight.position.y, 0.0, 1e-9);
+
+    const auto turning = utils::predictPose(start, 0.8, 0.3, 0.3, 0.218, 0.25);
+    EXPECT_NEAR(2.0 * std::atan2(turning.orientation.z, turning.orientation.w), 0.8 * std::tan(0.3) / 0.218 * 0.25, 1e-9);
+    EXPECT_GT(turning.position.y, 0.0);
+
+    const auto reversing = utils::predictPose(start, -0.4, 0.3, 0.3, 0.218, 0.25);
+    EXPECT_LT(reversing.position.x, 0.0);
+    EXPECT_LT(reversing.orientation.z, 0.0);
+}
