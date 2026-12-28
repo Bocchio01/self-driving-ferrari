@@ -28,6 +28,7 @@ find_package(rosidl_default_generators REQUIRED)
 # ==========================================
 rosidl_generate_interfaces(${PROJECT_NAME}
     "msg/OdomLite.msg"
+    "msg/VehicleStatus.msg"
     DEPENDENCIES std_msgs geometry_msgs
 )
 rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} "rosidl_typesupport_cpp")

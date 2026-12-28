@@ -15,6 +15,7 @@
 #include "network/network.hpp"
 #include "network/subscribers/ackermann_cmd.hpp"
 #include "network/services/toggle_arm_actuators.hpp"
+#include "network/publishers/status.hpp"
 #include "network/publishers/odom.hpp"
 #include "network/publishers/imu.hpp"
 
@@ -43,7 +44,9 @@ PublisherImu publisher_imu(imu, 50.0f);
 // Hardware Timer
 IntervalTimer control_loop_timer;
 
-volatile float crash_acceleration = 0.0f;
+volatile uint32_t impact_count = 0;
+volatile float last_impact_g = 0.0f;
+PublisherStatus publisher_status(impact_count, last_impact_g, 10.0f);
 
 void controlLoop();
 void triggerControlLoop();
@@ -78,6 +81,7 @@ void setup()
     // Network setup
     network.addPublisher(publisher_odometry);
     network.addPublisher(publisher_imu);
+    network.addPublisher(publisher_status);
     network.addSubscriber(sub_control_cmd);
     network.addService(srv_toggle_arm_actuators);
     network.bindVehicle(ferrari);
@@ -95,14 +99,16 @@ void loop()
 
     if (network.isConnected())
     {
-        if (crash_acceleration > 0.0f)
+        static uint32_t logged_impact_count = 0;
+        if (impact_count != logged_impact_count)
         {
-            RCUTILS_LOG_WARN_NAMED("ferrari_node", "Impact detected (%.1f g): actuators disarmed", static_cast<double>(crash_acceleration));
-            crash_acceleration = 0.0f;
+            RCUTILS_LOG_WARN_NAMED("ferrari_node", "Impact detected (%.1f g): actuators disarmed", static_cast<double>(last_impact_g));
+            logged_impact_count = impact_count;
         }
 
         publisher_odometry.publish();
         publisher_imu.publish();
+        publisher_status.publish();
     }
 }
 
@@ -126,7 +132,8 @@ void controlLoop()
     {
         if (ferrari.isArmed())
         {
-            crash_acceleration = sqrtf(powf(imu.data().accel_x, 2) + powf(imu.data().accel_y, 2));
+            last_impact_g = sqrtf(powf(imu.data().accel_x, 2) + powf(imu.data().accel_y, 2));
+            impact_count = impact_count + 1;
         }
         ferrari.executeEmergencyStop();
         ferrari.disarm();

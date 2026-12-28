@@ -98,6 +98,7 @@ target_link_libraries(joypad_controller_node
     rclcpp::rclcpp
     std_srvs::std_srvs
     sensor_msgs::sensor_msgs
+    ${ferrari_vehicle_TARGETS}
 )
 
 # ==========================================

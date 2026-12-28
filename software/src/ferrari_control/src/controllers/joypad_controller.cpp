@@ -18,6 +18,8 @@ JoypadControllerNode::JoypadControllerNode(const rclcpp::NodeOptions &options)
     invert_speed_ = this->declare_parameter<bool>("invert_speed", false);
 
     joy_sub_ = this->create_subscription<sensor_msgs::msg::Joy>("joy", 20, std::bind(&JoypadControllerNode::joyCallback, this, _1));
+    status_sub_ = this->create_subscription<ferrari_vehicle::msg::VehicleStatus>("/vehicle/status", rclcpp::SensorDataQoS(), std::bind(&JoypadControllerNode::statusCallback, this, _1));
+    feedback_pub_ = rclcpp::create_publisher<sensor_msgs::msg::JoyFeedback>(*this, "joy/set_feedback", rclcpp::QoS(10));
     toggle_actuators_client_ = this->create_client<std_srvs::srv::Trigger>("toggle_actuators");
     switch_controller_client_ = this->create_client<std_srvs::srv::Trigger>("switch_controller");
 
@@ -53,6 +55,19 @@ void JoypadControllerNode::joyCallback(const sensor_msgs::msg::Joy::SharedPtr ms
     cmd.drive.speed = (invert_speed_ ? -1.0 : 1.0) * this->max_speed_ * readAxis(*msg, speed_axis_);
 
     publishCmd(cmd);
+}
+
+void JoypadControllerNode::statusCallback(const ferrari_vehicle::msg::VehicleStatus::SharedPtr msg)
+{
+    if (impact_count_ && msg->impact_count > *impact_count_)
+    {
+        sensor_msgs::msg::JoyFeedback feedback;
+        feedback.type = sensor_msgs::msg::JoyFeedback::TYPE_RUMBLE;
+        feedback.id = 0;
+        feedback.intensity = 1.0;
+        feedback_pub_->publish(feedback);
+    }
+    impact_count_ = msg->impact_count;
 }
 
 double JoypadControllerNode::readAxis(const sensor_msgs::msg::Joy &msg, int axis_index) const

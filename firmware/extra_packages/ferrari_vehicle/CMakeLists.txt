@@ -19,6 +19,7 @@ find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
     "msg/OdomLite.msg"
+    "msg/VehicleStatus.msg"
     DEPENDENCIES std_msgs geometry_msgs
     ADD_LINTER_TESTS
 )
