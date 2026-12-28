@@ -32,7 +32,7 @@ class DashboardNode(Node):
     def __init__(self):
         super().__init__("dashboard_node")
         self.port = self.declare_parameter("port", 8080).value
-        self.host = self.declare_parameter("host", "127.0.0.1").value
+        self.host = self.declare_parameter("host", "0.0.0.0").value
         self.camera_topic = self.declare_parameter("camera_topic", "/sensing/camera/image_raw/compressed").value
 
         self.lock = threading.Lock()
