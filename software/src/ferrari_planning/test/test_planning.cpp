@@ -463,3 +463,12 @@ TEST(Avoidance, ToleratesACollisionOnlyWhenThePathLeavesIt)
     const CostGrid wall = centeredGrid({{0.3, -0.5, 1.5, 0.5}});
     EXPECT_EQ(firstCollisionIndex(leaving, wall, AvoidanceParams()), 0u);
 }
+
+TEST(Avoidance, RejectsASwerveTheCarCannotSteer)
+{
+    const CostGrid grid = centeredGrid({{0.72, -0.02, 0.76, 0.02}});
+    AvoidanceParams unlimited;
+    unlimited.max_curvature = 1e9;
+    EXPECT_TRUE(planAvoidance(straightBase(0.4, 0.1), grid, unlimited, 0.0, 0.0).feasible);
+    EXPECT_FALSE(planAvoidance(straightBase(0.4, 0.1), grid, AvoidanceParams(), 0.0, 0.0).feasible);
+}

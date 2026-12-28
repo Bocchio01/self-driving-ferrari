@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <vector>
 
 #include "ferrari_planning/cost_grid.hpp"
@@ -19,6 +20,7 @@ namespace ferrari_planning
         double start_offset_weight = 0.5;
         std::vector<double> footprint_offsets = HybridAStarParams().footprint_offsets;
         double start_clearance = HybridAStarParams().start_clearance_radius;
+        double max_curvature = std::tan(HybridAStarParams().max_steering_angle) / HybridAStarParams().wheelbase;
     };
 
     struct AvoidanceResult

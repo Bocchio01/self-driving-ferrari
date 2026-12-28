@@ -38,6 +38,21 @@ namespace ferrari_planning
             return path;
         }
 
+        bool drivable(const std::vector<PlannerPose> &path, double start_yaw, double max_curvature)
+        {
+            double yaw = start_yaw;
+            for (size_t i = 0; i < path.size(); ++i)
+            {
+                const double step = i > 0 ? std::hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y) : 0.0;
+                if (std::abs(std::remainder(path[i].yaw - yaw, 2.0 * M_PI)) > max_curvature * std::max(step, 0.1))
+                {
+                    return false;
+                }
+                yaw = path[i].yaw;
+            }
+            return true;
+        }
+
         bool collides(const PlannerPose &pose, const CostGrid &grid, const AvoidanceParams &params)
         {
             const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
@@ -139,7 +154,7 @@ namespace ferrari_planning
             const double target = k * params.offset_step;
             const auto path = shiftedPath(base, arc, target, start_offset, params.ramp_length);
             double cost;
-            if (!evaluate(path, arc, grid, params, cost))
+            if (!drivable(path, base.front().yaw, params.max_curvature) || !evaluate(path, arc, grid, params, cost))
             {
                 continue;
             }
