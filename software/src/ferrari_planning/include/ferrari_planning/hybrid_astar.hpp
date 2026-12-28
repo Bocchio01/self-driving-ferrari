@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "ferrari_planning/cost_grid.hpp"
@@ -39,6 +40,7 @@ namespace ferrari_planning
         double reverse_penalty = 4.0;
         double switch_penalty = 0.5;
         int shot_extra_expansions = 500;
+        double goal_search_radius = 0.5;
     };
 
     struct PlanResult
@@ -47,6 +49,8 @@ namespace ferrari_planning
         std::vector<PlannerPose> path;
         int expansions = 0;
     };
+
+    std::optional<PlannerPose> nearestFreePose(const CostGrid &grid, const PlannerPose &goal, const PlannerPose &start, const HybridAStarParams &params);
 
     PlanResult planHybridAStar(const CostGrid &grid, const PlannerPose &start, const PlannerPose &goal, const HybridAStarParams &params);
 }

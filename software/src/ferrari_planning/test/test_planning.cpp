@@ -401,3 +401,46 @@ TEST(Avoidance, KeepsTheHeadingWhenSwervingInReverse)
         EXPECT_LT(std::abs(pose.yaw), 1.2);
     }
 }
+
+TEST(HybridAStar, AimsAtTheNearestFreePoseWhenTheGoalTouchesAWall)
+{
+    const HybridAStarParams params = reverseParams();
+    const CostGrid grid = makeGrid(6.0, 4.0, {{4.0, 0.0, 4.5, 4.0}}, 0.0, 0.0, 0.10);
+    const PlannerPose start{1.0, 2.0, 0.0}, goal{3.95, 2.0, 0.0};
+
+    const auto target = nearestFreePose(grid, goal, start, params);
+    ASSERT_TRUE(target.has_value());
+    EXPECT_NEAR(target->y, goal.y, 0.05);
+    EXPECT_GT(4.0 - (target->x + 0.307), 0.0);
+    EXPECT_LT(4.0 - (target->x + 0.307), 0.10);
+    EXPECT_TRUE(planHybridAStar(grid, start, *target, params).success);
+}
+
+TEST(HybridAStar, KeepsAFreeGoalAndGivesUpFarInsideAnObstacle)
+{
+    const CostGrid grid = makeGrid(6.0, 6.0, {{2.0, 2.0, 4.0, 4.0}});
+    const HybridAStarParams params;
+
+    const auto free_goal = nearestFreePose(grid, {1.0, 1.0, 0.0}, {0.5, 0.5, 0.0}, params);
+    ASSERT_TRUE(free_goal.has_value());
+    EXPECT_DOUBLE_EQ(free_goal->x, 1.0);
+    EXPECT_FALSE(nearestFreePose(grid, {3.0, 3.0, 0.0}, {0.5, 0.5, 0.0}, params).has_value());
+}
+
+TEST(HybridAStar, DoesNotMoveTheGoalBehindAWall)
+{
+    CostGrid grid = makeGrid(6.0, 4.0, {});
+    for (int iy = 0; iy < grid.height; ++iy)
+    {
+        for (int ix = 0; ix < grid.width; ++ix)
+        {
+            const double distance = std::hypot((ix + 0.5) * grid.resolution - 4.025, std::max((iy + 0.5) * grid.resolution - 3.0, 0.0));
+            grid.data[static_cast<size_t>(iy) * grid.width + ix] = distance < 0.01 ? 100 : (distance <= 0.101 ? 99 : 0);
+        }
+    }
+
+    const auto target = nearestFreePose(grid, {4.1, 1.0, 0.0}, {1.0, 1.0, 0.0}, HybridAStarParams());
+
+    ASSERT_TRUE(target.has_value());
+    EXPECT_LT(target->x, 4.0);
+}

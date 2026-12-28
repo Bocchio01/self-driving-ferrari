@@ -117,6 +117,8 @@ private:
             }
         }
         goal_ = PlannerPose{in_map.pose.position.x, in_map.pose.position.y, yawOf(in_map.pose.orientation)};
+        target_ = *goal_;
+        shift_reported_ = false;
         failures_ = 0;
         path_.clear();
         RCLCPP_DEBUG(get_logger(), "New goal (%.2f, %.2f) in %s", goal_->x, goal_->y, map_frame_.c_str());
@@ -191,8 +193,8 @@ private:
             return;
         }
 
-        const bool yaw_reached = !params_.use_goal_yaw || std::abs(std::remainder(start.yaw - goal_->yaw, 2.0 * M_PI)) <= params_.goal_yaw_tolerance;
-        if (std::hypot(start.x - goal_->x, start.y - goal_->y) <= params_.goal_tolerance && yaw_reached)
+        const bool yaw_reached = !params_.use_goal_yaw || std::abs(std::remainder(start.yaw - target_.yaw, 2.0 * M_PI)) <= params_.goal_yaw_tolerance;
+        if (std::hypot(start.x - target_.x, start.y - target_.y) <= params_.goal_tolerance && yaw_reached)
         {
             RCLCPP_DEBUG(get_logger(), "Goal reached");
             goal_.reset();
@@ -210,7 +212,14 @@ private:
         const CostGrid local = crop(costmap_, std::min(start.x, goal_->x) - margin, std::min(start.y, goal_->y) - margin, std::max(start.x, goal_->x) + margin, std::max(start.y, goal_->y) + margin);
 
         const auto t0 = std::chrono::steady_clock::now();
-        const PlanResult result = planHybridAStar(local, start, *goal_, params_);
+        target_ = nearestFreePose(local, *goal_, start, params_).value_or(*goal_);
+        const double shift = std::hypot(target_.x - goal_->x, target_.y - goal_->y);
+        if (shift > 0.0 && !shift_reported_)
+        {
+            shift_reported_ = true;
+            RCLCPP_WARN(get_logger(), "Goal too close to an obstacle: stopping %.0f cm from it", 100.0 * shift);
+        }
+        const PlanResult result = planHybridAStar(local, start, target_, params_);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
         last_plan_time_ = this->now();
@@ -241,6 +250,8 @@ private:
     HybridAStarParams params_;
     CostGrid costmap_;
     std::optional<PlannerPose> goal_;
+    PlannerPose target_;
+    bool shift_reported_ = false;
     std::vector<PlannerPose> path_;
     bool manoeuvring_ = false;
     rclcpp::Time last_plan_time_{0, 0, RCL_ROS_TIME};

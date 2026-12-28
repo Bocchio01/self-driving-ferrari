@@ -188,6 +188,74 @@ namespace ferrari_planning
         }
     }
 
+    std::optional<PlannerPose> nearestFreePose(const CostGrid &grid, const PlannerPose &goal, const PlannerPose &start, const HybridAStarParams &params)
+    {
+        if (!grid.valid())
+        {
+            return std::nullopt;
+        }
+        if (!footprintCollides(grid, goal, params))
+        {
+            return goal;
+        }
+
+        HybridAStarParams reach = params;
+        if (grid.cost(start.x, start.y) >= params.lethal_threshold)
+        {
+            reach.lethal_threshold = 100.0;
+        }
+        const std::vector<float> from_start = distanceToGoal(grid, start, reach);
+
+        struct Candidate
+        {
+            int ring;
+            float distance;
+            PlannerPose pose;
+        };
+        std::vector<Candidate> candidates;
+        float closest = std::numeric_limits<float>::infinity();
+        const double spacing = 0.5 * grid.resolution;
+        for (int ring = 1; ring * spacing <= params.goal_search_radius + 1e-9; ++ring)
+        {
+            const double radius = ring * spacing;
+            const int samples = std::max(8, static_cast<int>(std::ceil(2.0 * M_PI * radius / spacing)));
+            for (int i = 0; i < samples; ++i)
+            {
+                const double angle = goal.yaw + 2.0 * M_PI * i / samples;
+                const PlannerPose pose{goal.x + radius * std::cos(angle), goal.y + radius * std::sin(angle), goal.yaw};
+                int ix, iy;
+                if (!grid.toCell(pose.x, pose.y, ix, iy))
+                {
+                    continue;
+                }
+                const float distance = from_start[static_cast<size_t>(iy) * grid.width + ix];
+                if (std::isfinite(distance) && !footprintCollides(grid, pose, params))
+                {
+                    candidates.push_back({ring, distance, pose});
+                    closest = std::min(closest, distance);
+                }
+            }
+        }
+
+        const Candidate *best = nullptr;
+        for (const auto &candidate : candidates)
+        {
+            if (candidate.distance > closest + 2.0 * params.goal_search_radius)
+            {
+                continue;
+            }
+            if (!best || candidate.ring < best->ring || (candidate.ring == best->ring && candidate.distance < best->distance))
+            {
+                best = &candidate;
+            }
+        }
+        if (!best)
+        {
+            return std::nullopt;
+        }
+        return best->pose;
+    }
+
     PlanResult planHybridAStar(const CostGrid &grid, const PlannerPose &start, const PlannerPose &goal, const HybridAStarParams &params)
     {
         PlanResult result;
