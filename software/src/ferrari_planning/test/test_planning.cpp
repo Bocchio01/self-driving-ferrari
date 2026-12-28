@@ -463,20 +463,3 @@ TEST(Avoidance, ToleratesACollisionOnlyWhenThePathLeavesIt)
     const CostGrid wall = centeredGrid({{0.3, -0.5, 1.5, 0.5}});
     EXPECT_EQ(firstCollisionIndex(leaving, wall, AvoidanceParams()), 0u);
 }
-
-TEST(Avoidance, IgnoresAPathGrazingTheMargin)
-{
-    const CostGrid grid = centeredGrid({{-1.0, 0.15, 6.0, 0.5}});
-    auto base = straightBase(2.0);
-    for (auto &pose : base)
-    {
-        pose.y = 0.06;
-    }
-    EXPECT_EQ(firstCollisionIndex(base, grid, AvoidanceParams()), base.size());
-
-    for (auto &pose : base)
-    {
-        pose.y = 0.09;
-    }
-    EXPECT_EQ(firstCollisionIndex(base, grid, AvoidanceParams()), 0u);
-}

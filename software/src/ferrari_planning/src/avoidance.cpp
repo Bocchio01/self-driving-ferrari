@@ -38,18 +38,11 @@ namespace ferrari_planning
             return path;
         }
 
-        bool occupied(const CostGrid &grid, double x, double y, double threshold)
-        {
-            const double h = 0.5 * grid.resolution;
-            return grid.cost(x, y) >= threshold && grid.cost(x - h, y) >= threshold && grid.cost(x + h, y) >= threshold &&
-                   grid.cost(x, y - h) >= threshold && grid.cost(x, y + h) >= threshold;
-        }
-
         bool collides(const PlannerPose &pose, const CostGrid &grid, const AvoidanceParams &params)
         {
             const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
             return std::any_of(params.footprint_offsets.begin(), params.footprint_offsets.end(), [&](double offset)
-                               { return occupied(grid, pose.x + c * offset, pose.y + s * offset, params.lethal_threshold); });
+                               { return grid.cost(pose.x + c * offset, pose.y + s * offset) >= params.lethal_threshold; });
         }
 
         size_t escapeIndex(const std::vector<PlannerPose> &path, const CostGrid &grid, const AvoidanceParams &params)
