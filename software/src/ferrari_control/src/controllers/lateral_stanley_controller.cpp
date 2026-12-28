@@ -68,7 +68,7 @@ void LateralStanleyControllerNode::computeControlCommand()
             reference_curvature = std::remainder(tf2::getYaw(last.orientation) - tf2::getYaw(first.orientation), 2.0 * M_PI) / span;
         }
     }
-    const double feedforward = curvature_gain_ * std::atan(wheelbase_ * (reversing ? -reference_curvature : reference_curvature));
+    const double feedforward = reversing ? curvature_gain_ * std::atan(-wheelbase_ * reference_curvature) : 0.0;
 
     double steering_angle = (reversing ? frenet_err.mu : -frenet_err.mu) - cross_track_steering + feedforward;
 
