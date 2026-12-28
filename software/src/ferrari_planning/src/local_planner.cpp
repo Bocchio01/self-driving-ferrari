@@ -131,10 +131,19 @@ void LocalPlannerNode::publishLocalPath()
     {
         return;
     }
+    const bool costmap_fresh = costmap_.valid() && (this->now() - costmap_time_).seconds() < costmap_timeout_s_;
+    if (avoidance_enabled_ && costmap_.valid() && !costmap_fresh)
+    {
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000, "Costmap too old: stopping");
+        local_path_.header = transformed.header;
+        local_path_.header.stamp = this->now();
+        local_path_.poses.clear();
+        local_path_pub_->publish(local_path_);
+        return;
+    }
     const nav_msgs::msg::Path stored = global_path_;
     global_path_ = transformed;
 
-    const bool costmap_fresh = costmap_.valid() && (this->now() - costmap_time_).seconds() < costmap_timeout_s_;
     obstacles_detected_ = avoidance_enabled_ && costmap_fresh;
     local_path_ = obstacles_detected_ ? computeLocalPath(lookahead_distance_, point_spacing_) : getLocalPath(lookahead_distance_, point_spacing_);
     global_path_ = stored;
