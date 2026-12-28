@@ -8,3 +8,4 @@ The bags are not tracked by git, this index is. Record with `scripts/record_bag.
 | 2026-12-27_1846_wheel-slip-and-relocalization | 4916e77 | Stall detection, gyro fusion, moving the car by hand | Final error 1.4 cm and 0.9 deg, slip ignored, one loop closure |
 | 2026-12-27_2040_start-from-standstill | c78a414 | Starting from standstill with every controller | Starts in 0.3-0.9 s, stops 14-28 cm past the goal |
 | 2026-12-27_2148_arrival-and-impacts | 7dee6c6 | Arrival, reverse, curves, impact detection | Arrival within 2 cm (median), 7 impacts in autonomous modes |
+| 2026-12-27_2343_mpc-reverse | 19aa184 | MPC e PID_MPC con pesi nuovi: curve, retromarcia, arrivo al goal | MPC reverses; PID_MPC steering at the limit 11% of the time (was 72%); 3 impacts; 3 stops short of goals placed within 10 cm of an obstacle |
