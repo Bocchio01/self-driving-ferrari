@@ -315,6 +315,35 @@ const nav_msgs::msg::Path LocalPlannerNode::computeLocalPath(double lookahead_di
         return base;
     }
 
+    const size_t collision = ferrari_planning::firstCollisionIndex(poses, costmap_, avoidance_params_);
+    const auto goal = plannerPose(global_path_.poses.back());
+    if (collision < poses.size() && std::hypot(poses[collision].x - goal.x, poses[collision].y - goal.y) <= stop_margin_m_)
+    {
+        nav_msgs::msg::Path approach = base;
+        approach.poses.resize(collision);
+        for (double ratio = 0.75; collision > 0 && ratio > 0.0; ratio -= 0.25)
+        {
+            const auto &from = poses[collision - 1];
+            const auto &to = poses[collision];
+            const ferrari_planning::PlannerPose pose{from.x + ratio * (to.x - from.x), from.y + ratio * (to.y - from.y), from.yaw + ratio * std::remainder(to.yaw - from.yaw, 2.0 * M_PI)};
+            if (ferrari_planning::firstCollisionIndex({pose}, costmap_, avoidance_params_) == 1)
+            {
+                auto stamped = base.poses[collision];
+                stamped.pose.position.x = pose.x;
+                stamped.pose.position.y = pose.y;
+                stamped.pose.orientation.z = std::sin(0.5 * pose.yaw);
+                stamped.pose.orientation.w = std::cos(0.5 * pose.yaw);
+                approach.poses.push_back(stamped);
+                break;
+            }
+        }
+        if (approach.poses.size() < 2)
+        {
+            approach.poses.clear();
+        }
+        return approach;
+    }
+
     const double dx = odom_.pose.pose.position.x - poses.front().x;
     const double dy = odom_.pose.pose.position.y - poses.front().y;
     const double start_offset = -std::sin(poses.front().yaw) * dx + std::cos(poses.front().yaw) * dy;
@@ -323,7 +352,6 @@ const nav_msgs::msg::Path LocalPlannerNode::computeLocalPath(double lookahead_di
     if (!result.feasible)
     {
         RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000, "Path blocked: stopping before the obstacle");
-        const size_t collision = ferrari_planning::firstCollisionIndex(poses, costmap_, avoidance_params_);
         const size_t margin = static_cast<size_t>(std::ceil(stop_margin_m_ / std::max(point_spacing, 1e-3)));
         nav_msgs::msg::Path truncated = base;
         const size_t keep = collision > margin ? collision - margin : 0;
