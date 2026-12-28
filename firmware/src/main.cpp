@@ -73,7 +73,7 @@ void setup()
     imu.setGyroRange(MPU6050::GyroRange::DPS_250);
     imu.setDLPFBandwidth(MPU6050::DLPFBandwidth::HZ_260);
     imu.setGyroOffset({73, -7, 84});
-    imu.setAccelOffset({-782, 71, 566});
+    imu.setAccelOffset({-463, -59, 636});
     encoder.begin();
     encoder.setDirection(AS5600::Direction::COUNTER_CLOCKWISE);
     encoder.setZero();

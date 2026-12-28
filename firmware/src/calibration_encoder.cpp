@@ -26,6 +26,7 @@
 
 AS5600 encoder(&Wire2, 26);
 
+void realTimeMonitoring();
 void beltRatioCalibration();
 void deadZoneCalibration();
 
@@ -94,9 +95,10 @@ void loop()
     while (repeat)
     {
         Serial.printf("\nSelect calibration to perform:\n");
-        Serial.printf("1. Belt Ratio Calibration\n");
-        Serial.printf("2. Dead Zone Calibration\n");
-        Serial.printf("Choice (1, 2): ");
+        Serial.printf("1. Real-time Monitoring\n");
+        Serial.printf("2. Belt Ratio Calibration\n");
+        Serial.printf("3. Dead Zone Calibration\n");
+        Serial.printf("Choice (1, 2, 3): ");
         while (!Serial.available())
         {
             delay(1);
@@ -106,13 +108,16 @@ void loop()
         switch (input.charAt(0))
         {
         case '1':
-            beltRatioCalibration();
+            realTimeMonitoring();
             break;
         case '2':
+            beltRatioCalibration();
+            break;
+        case '3':
             deadZoneCalibration();
             break;
         default:
-            Serial.println("Invalid option. Please select 1 or 2.");
+            Serial.println("Invalid option. Please select 1, 2, or 3.");
             break;
         }
 
@@ -132,10 +137,43 @@ void loop()
 }
 
 /**
+ * @brief Monitors the encoder's angle and speed in real-time.
+ */
+void realTimeMonitoring()
+{
+    Serial.printf("\nReal-time Monitoring:\n");
+    Serial.printf("Press 'q' to exit monitoring.\n");
+
+    while (true)
+    {
+        encoder.update();
+        checkEncoderError("update");
+
+        float angle = encoder.getAngle(AS5600::AngleUnit::DEGREES);
+        float speed = encoder.getAngularSpeed(AS5600::SpeedUnit::DEGREES_PER_SECOND);
+
+        Serial.printf("\rAngle: %7.2f degrees | Speed: %7.2f degrees/sec", angle, speed);
+        Serial.flush();
+
+        if (Serial.available())
+        {
+            char c = Serial.read();
+            if (c == 'q' || c == 'Q')
+            {
+                Serial.printf("\nExiting real-time monitoring.\n");
+                break;
+            }
+        }
+
+        delay(100);
+    }
+}
+
+/**
  * @brief Calibrates the belt ratio of the encoder.
  *
- * For the Ferrari, we have a belt ratio of 0.75, measured over 100 wheel revolutions
- * corresponding to 75 encoder revolutions.
+ * For the Ferrari, we have a belt ratio of 0.90, measured over 100 wheel revolutions
+ * corresponding to 90 encoder revolutions.
  */
 void beltRatioCalibration()
 {
@@ -151,8 +189,6 @@ void beltRatioCalibration()
     {
         encoder.update();
         checkEncoderError("update");
-
-        delay(500);
     }
 
     input = Serial.readStringUntil('\n').trim();
@@ -169,7 +205,7 @@ void beltRatioCalibration()
  *
  * For the Ferrari, we have:
  * - On continuous rotation, no dead zone (elastic belt transmission always in tension)
- * - On change of direction, ~20 degrees of dead zone / backlash (elastic belt transmission slack)
+ * - On change of direction, ~12 degrees of dead zone / backlash (elastic belt transmission slack)
  */
 void deadZoneCalibration()
 {
