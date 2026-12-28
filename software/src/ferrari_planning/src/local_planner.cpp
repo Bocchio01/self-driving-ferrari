@@ -281,7 +281,7 @@ const nav_msgs::msg::Path LocalPlannerNode::getLocalPath(double lookahead_distan
         }
     }
 
-    if (segment_ends_.size() > 1 && accumulated_distance < lookahead_distance)
+    if (accumulated_distance < lookahead_distance)
     {
         const auto &end_pose = global_path_.poses[segment_end];
         const auto &last = local_path_.poses.back().pose.position;
