@@ -317,6 +317,16 @@ const nav_msgs::msg::Path LocalPlannerNode::computeLocalPath(double lookahead_di
 
     const size_t collision = ferrari_planning::firstCollisionIndex(poses, costmap_, avoidance_params_);
     const auto goal = plannerPose(global_path_.poses.back());
+    double length = 0.0;
+    for (size_t i = 1; i < poses.size(); ++i)
+    {
+        length += std::hypot(poses[i].x - poses[i - 1].x, poses[i].y - poses[i - 1].y);
+    }
+    if (collision >= poses.size() && length <= stop_margin_m_)
+    {
+        previous_offset_ = 0.0;
+        return base;
+    }
     if (collision < poses.size() && std::hypot(poses[collision].x - goal.x, poses[collision].y - goal.y) <= stop_margin_m_)
     {
         nav_msgs::msg::Path approach = base;
@@ -349,6 +359,11 @@ const nav_msgs::msg::Path LocalPlannerNode::computeLocalPath(double lookahead_di
     const double start_offset = -std::sin(poses.front().yaw) * dx + std::cos(poses.front().yaw) * dy;
 
     const auto result = ferrari_planning::planAvoidance(poses, costmap_, avoidance_params_, std::clamp(start_offset, -avoidance_params_.max_offset, avoidance_params_.max_offset), previous_offset_);
+    if (!result.feasible && collision >= poses.size())
+    {
+        previous_offset_ = 0.0;
+        return base;
+    }
     if (!result.feasible)
     {
         RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000, "Path blocked: stopping before the obstacle");
