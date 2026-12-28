@@ -9,3 +9,6 @@ The bags are not tracked by git, this index is. Record with `scripts/record_bag.
 | 2026-12-27_2040_start-from-standstill | c78a414 | Starting from standstill with every controller | Starts in 0.3-0.9 s, stops 14-28 cm past the goal |
 | 2026-12-27_2148_arrival-and-impacts | 7dee6c6 | Arrival, reverse, curves, impact detection | Arrival within 2 cm (median), 7 impacts in autonomous modes |
 | 2026-12-27_2343_mpc-reverse | 19aa184 | MPC e PID_MPC con pesi nuovi: curve, retromarcia, arrivo al goal | MPC reverses; PID_MPC steering at the limit 11% of the time (was 72%); 3 impacts; 3 stops short of goals placed within 10 cm of an obstacle |
+| 2026-12-28_1758_near-goal | 572f10a | Urti vicino al goal con MPC e PID_MPC, con camera dopo lo spostamento del cavo | Solo per la camera: immagini scure, righe corrotte nel 31% dei fotogrammi, guida a scatti (comando motori a zero 21 volte) |
+| 2026-12-28_1802_near-goal | 572f10a | Controllori e planner vicino al goal, MPC e PID_MPC, senza camera | 13 urti. Percorsi troppo stretti per la tolleranza di mezza cella, nessun rallentamento in curva, sterzo in ritardo di circa 0,3 s |
+| 2026-12-28_1824_near-goal-2 | 572f10a | Controllori e planner vicino al goal, MPC e PID_MPC, senza camera | 3 urti. Wi-Fi molto degradato e LiDAR muto 11 volte (fino a 2,7 s): senza costmap il local planner non evita gli ostacoli |
