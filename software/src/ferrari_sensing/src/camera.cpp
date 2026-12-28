@@ -6,10 +6,6 @@ using namespace std::placeholders;
 
 CameraNode::CameraNode() : Node("camera_node")
 {
-    bool enable_manual_exposure = this->declare_parameter<bool>("enable_manual_exposure", true);
-    int exposure_time = this->declare_parameter<int>("exposure_time", 15000);
-    double analogue_gain = this->declare_parameter<double>("analogue_gain", 2.0);
-
     publish_rate_ = this->declare_parameter<int>("publish_rate", 30);
     jpeg_quality_ = this->declare_parameter<int>("jpeg_quality", 80);
 
@@ -31,19 +27,7 @@ CameraNode::CameraNode() : Node("camera_node")
     image_compressed_pub_ = this->create_publisher<sensor_msgs::msg::CompressedImage>("image_raw/compressed", qos);
 
     // GStreamer pipeline for onboard camera
-    std::string pipeline = "libcamerasrc ";
-
-    if (enable_manual_exposure)
-    {
-        pipeline += "exposure-time-mode=1 analogue-gain-mode=1 ";
-        pipeline += "exposure-time=" + std::to_string(exposure_time) + " ";
-        pipeline += "analogue-gain=" + std::to_string(analogue_gain) + " ! ";
-    }
-    else
-    {
-        pipeline += "exposure-time-mode=0 analogue-gain-mode=0 ! ";
-    }
-
+    std::string pipeline = "libcamerasrc ! ";
     pipeline += "video/x-raw, width=" + std::to_string(camera_info_.width) + ", height=" + std::to_string(camera_info_.height) + ", framerate=" + std::to_string(publish_rate_) + "/1 ! ";
     pipeline += "videoconvert ! video/x-raw, format=BGR ! ";
     pipeline += "appsink drop=true";

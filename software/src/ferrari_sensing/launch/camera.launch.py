@@ -15,6 +15,8 @@ def generate_launch_description():
         get_package_share_directory("ferrari_sensing"), "config", CAMERA_CONFIG_FILES[1]
     )
 
+    tuning_file = os.path.join(get_package_share_directory("ferrari_sensing"), "config", "imx219_driving.json")
+
     camera_node = Node(
         package="ferrari_sensing",
         executable="camera_node",
@@ -23,13 +25,13 @@ def generate_launch_description():
         parameters=[
             config_params,
             {
-                "jpeg_quality": 30,
+                "image_width": 820,
+                "image_height": 616,
+                "jpeg_quality": 50,
                 "publish_rate": 15,
-                "enable_manual_exposure": True,
-                "exposure_time": 5000,
-                "analogue_gain": 2.0,
             },
         ],
+        additional_env={"LIBCAMERA_RPI_TUNING_FILE": tuning_file},
     )
 
     image_proc_node = Node(
