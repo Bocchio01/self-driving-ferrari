@@ -275,6 +275,17 @@ namespace ferrari_planning
             return static_cast<double>(h_field[static_cast<size_t>(iy) * grid.width + ix]);
         };
 
+        const bool start_blocked = grid.cost(start.x, start.y) >= params.lethal_threshold;
+        auto estimate = [&](const PlannerPose &p)
+        {
+            const double h = heuristic(p);
+            if (std::isfinite(h) || !start_blocked || std::hypot(p.x - start.x, p.y - start.y) >= params.start_clearance_radius)
+            {
+                return h;
+            }
+            return std::hypot(goal.x - p.x, goal.y - p.y);
+        };
+
         std::vector<double> curvatures;
         const int n = params.steering_samples_per_side;
         for (int i = -n; i <= n; ++i)
@@ -287,7 +298,7 @@ namespace ferrari_planning
         using Entry = std::pair<double, int>;
         std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> open;
         std::unordered_map<long long, double> best;
-        open.emplace(params.heuristic_weight * std::max(heuristic(start), 0.0), 0);
+        open.emplace(params.heuristic_weight * std::max(estimate(start), 0.0), 0);
         best[stateKey(start, 0, params)] = 0.0;
 
         const double radius = params.wheelbase / std::tan(params.max_steering_angle * params.steering_margin);
@@ -396,7 +407,7 @@ namespace ferrari_planning
                     {
                         continue;
                     }
-                    const double h = heuristic(next);
+                    const double h = estimate(next);
                     if (!std::isfinite(h))
                     {
                         continue;

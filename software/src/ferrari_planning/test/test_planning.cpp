@@ -444,3 +444,22 @@ TEST(HybridAStar, DoesNotMoveTheGoalBehindAWall)
     ASSERT_TRUE(target.has_value());
     EXPECT_LT(target->x, 4.0);
 }
+
+TEST(HybridAStar, LeavesAStartInsideTheMarginOfAnObstacle)
+{
+    const CostGrid grid = makeGrid(8.0, 4.0, {{0.0, 0.0, 8.0, 0.5}}, 0.0, 0.0, 0.10);
+
+    const auto result = planHybridAStar(grid, {2.0, 0.57, 0.2}, {5.0, 2.0, 0.0}, reverseParams());
+
+    EXPECT_TRUE(result.success);
+}
+
+TEST(Avoidance, ToleratesACollisionOnlyWhenThePathLeavesIt)
+{
+    const CostGrid grid = centeredGrid({{-0.6, -0.5, -0.05, 0.5}});
+    const auto leaving = straightBase(2.0);
+    EXPECT_EQ(firstCollisionIndex(leaving, grid, AvoidanceParams()), leaving.size());
+
+    const CostGrid wall = centeredGrid({{0.3, -0.5, 1.5, 0.5}});
+    EXPECT_EQ(firstCollisionIndex(leaving, wall, AvoidanceParams()), 0u);
+}

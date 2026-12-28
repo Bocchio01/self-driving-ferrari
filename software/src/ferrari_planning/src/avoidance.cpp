@@ -38,21 +38,49 @@ namespace ferrari_planning
             return path;
         }
 
+        bool collides(const PlannerPose &pose, const CostGrid &grid, const AvoidanceParams &params)
+        {
+            const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
+            return std::any_of(params.footprint_offsets.begin(), params.footprint_offsets.end(), [&](double offset)
+                               { return grid.cost(pose.x + c * offset, pose.y + s * offset) >= params.lethal_threshold; });
+        }
+
+        size_t escapeIndex(const std::vector<PlannerPose> &path, const CostGrid &grid, const AvoidanceParams &params)
+        {
+            if (path.empty() || !collides(path.front(), grid, params))
+            {
+                return 0;
+            }
+            double length = 0.0;
+            for (size_t i = 1; i < path.size(); ++i)
+            {
+                length += std::hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+                if (length > params.start_clearance)
+                {
+                    break;
+                }
+                if (!collides(path[i], grid, params))
+                {
+                    return i;
+                }
+            }
+            return 0;
+        }
+
         bool evaluate(const std::vector<PlannerPose> &path, const std::vector<double> &arc, const CostGrid &grid, const AvoidanceParams &params, double &cost)
         {
             cost = 0.0;
-            for (size_t i = 0; i < path.size(); ++i)
+            for (size_t i = escapeIndex(path, grid, params); i < path.size(); ++i)
             {
+                if (collides(path[i], grid, params))
+                {
+                    return false;
+                }
                 const double c = std::cos(path[i].yaw), s = std::sin(path[i].yaw);
                 int worst = 0;
                 for (double offset : params.footprint_offsets)
                 {
-                    const int value = grid.cost(path[i].x + c * offset, path[i].y + s * offset);
-                    if (value >= params.lethal_threshold)
-                    {
-                        return false;
-                    }
-                    worst = std::max(worst, value);
+                    worst = std::max(worst, grid.cost(path[i].x + c * offset, path[i].y + s * offset));
                 }
                 const double spacing = i > 0 ? arc[i] - arc[i - 1] : 0.0;
                 cost += params.cost_weight * worst / 100.0 * spacing;
@@ -77,15 +105,11 @@ namespace ferrari_planning
 
     size_t firstCollisionIndex(const std::vector<PlannerPose> &path, const CostGrid &grid, const AvoidanceParams &params)
     {
-        for (size_t i = 0; i < path.size(); ++i)
+        for (size_t i = escapeIndex(path, grid, params); i < path.size(); ++i)
         {
-            const double c = std::cos(path[i].yaw), s = std::sin(path[i].yaw);
-            for (double offset : params.footprint_offsets)
+            if (collides(path[i], grid, params))
             {
-                if (grid.cost(path[i].x + c * offset, path[i].y + s * offset) >= params.lethal_threshold)
-                {
-                    return i;
-                }
+                return i;
             }
         }
         return path.size();
