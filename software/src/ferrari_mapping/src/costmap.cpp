@@ -21,9 +21,13 @@ namespace ferrari_mapping
             uint8_t *c = cost.ptr<uint8_t>(y);
             for (int x = 0; x < cost.cols; ++x)
             {
-                if (d[x] <= params.inscribed_radius + 1e-3)
+                if (d[x] <= 0.0f)
                 {
                     c[x] = kLethalCost;
+                }
+                else if (d[x] <= params.inscribed_radius + 1e-3)
+                {
+                    c[x] = kInscribedCost;
                 }
                 else if (d[x] < params.inflation_radius)
                 {

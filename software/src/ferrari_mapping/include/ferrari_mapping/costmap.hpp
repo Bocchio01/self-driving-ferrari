@@ -16,6 +16,7 @@ namespace ferrari_mapping
     };
 
     constexpr uint8_t kLethalCost = 100;
+    constexpr uint8_t kInscribedCost = 99;
 
     cv::Mat inflateObstacles(const cv::Mat &obstacle_mask, double resolution, const InflationParams &params);
 
