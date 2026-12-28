@@ -2,15 +2,19 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 [--costmap] <short-name> \"<what is being tested>\""
+    echo "Usage: $0 [--costmap] [--camera] <short-name> \"<what is being tested>\""
     exit 1
 }
 
-costmap=()
-if [ "${1:-}" = "--costmap" ]; then
-    costmap=(/mapping/local_costmap)
+extra=()
+while true; do
+    case "${1:-}" in
+        --costmap) extra+=(/mapping/local_costmap) ;;
+        --camera) extra+=(/sensing/camera/image_raw/compressed) ;;
+        *) break ;;
+    esac
     shift
-fi
+done
 [ $# -eq 2 ] || usage
 
 software="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,8 +32,8 @@ set -u
 
 topics=(
     /control/mode /goal_pose /control/joypad_cmd /control/mpc_cmd /control/longitudinal_pid_cmd
-    /vehicle/ackermann_cmd /vehicle/odom /vehicle/imu_raw
-    /localization/odom /localization/filter_state
+    /vehicle/ackermann_cmd /vehicle/odom /vehicle/imu_raw /vehicle/status
+    /control/tracking_error /localization/odom /localization/filter_state /mapping/map
     /planning/global_path /planning/local_path /planning/local_trajectory
     /sensing/lidar/scan /tf /tf_static /rosout
 )
@@ -38,7 +42,7 @@ trap : INT
 ros2 bag record -o "$software/rosbag/$name" \
     --storage-preset-profile zstd_fast \
     --custom-data "description=$description" "commit=$commit" \
-    --topics "${topics[@]}" "${costmap[@]}" || true
+    --topics "${topics[@]}" "${extra[@]}" || true
 
 if [ -f "$software/rosbag/$name/metadata.yaml" ]; then
     echo "| $name | $commit | $description | |" >> "$software/rosbag/README.md"
