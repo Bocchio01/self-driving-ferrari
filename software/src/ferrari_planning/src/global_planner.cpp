@@ -240,7 +240,9 @@ private:
             RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "No path to the goal (%d expansions, %.0f ms)", result.expansions, ms);
             if (failures_ >= max_failures_)
             {
+                RCLCPP_WARN(get_logger(), "Giving up on the goal after %d failed searches", failures_);
                 publishPath({});
+                goal_.reset();
             }
         }
     }
