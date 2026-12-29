@@ -3,6 +3,7 @@
     # Vehicle Limits
     max_steering_angle: 0.3448
     steering_delay_s: 0.16
+    speed_lookahead_time: 0.45
     max_speed: 0.8
     max_lateral_acceleration: 0.6
     max_longitudinal_acceleration: 1.5
