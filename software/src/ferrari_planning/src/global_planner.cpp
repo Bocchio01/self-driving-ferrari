@@ -85,6 +85,8 @@ public:
         params_.max_expansions = this->declare_parameter<int>("max_expansions", params_.max_expansions);
         params_.reverse_penalty = this->declare_parameter<double>("reverse_penalty", params_.reverse_penalty);
         params_.switch_penalty = this->declare_parameter<double>("switch_penalty", params_.switch_penalty);
+        relaxed_goal_tolerance_ = this->declare_parameter<double>("relaxed_goal_tolerance", 0.3);
+        relaxed_goal_yaw_tolerance_ = this->declare_parameter<double>("relaxed_goal_yaw_tolerance", M_PI / 6.0);
         this->declare_parameter<bool>("allow_reverse", true);
         const double period = this->declare_parameter<double>("check_period_s", 0.5);
         periodic_replan_s_ = this->declare_parameter<double>("periodic_replan_s", 10.0);
@@ -121,6 +123,7 @@ private:
         goal_ = PlannerPose{in_map.pose.position.x, in_map.pose.position.y, yawOf(in_map.pose.orientation)};
         target_ = *goal_;
         shift_reported_ = false;
+        relaxed_ = false;
         failures_ = 0;
         path_.clear();
         RCLCPP_DEBUG(get_logger(), "New goal (%.2f, %.2f) in %s", goal_->x, goal_->y, map_frame_.c_str());
@@ -143,6 +146,18 @@ private:
             path.poses.push_back(pose);
         }
         path_pub_->publish(path);
+    }
+
+    HybridAStarParams relaxedParams(double shift) const
+    {
+        HybridAStarParams relaxed = params_;
+        relaxed.goal_tolerance = std::max(params_.goal_tolerance, relaxed_goal_tolerance_ - shift);
+        relaxed.goal_yaw_tolerance = std::max(params_.goal_yaw_tolerance, relaxed_goal_yaw_tolerance_);
+        relaxed.steering_samples_per_side = 1;
+        relaxed.xy_resolution = 0.15;
+        relaxed.yaw_bins = 36;
+        relaxed.max_expansions = 3 * params_.max_expansions;
+        return relaxed;
     }
 
     bool replanNeeded(const PlannerPose &start)
@@ -195,8 +210,12 @@ private:
             return;
         }
 
-        const bool yaw_reached = !params_.use_goal_yaw || std::abs(std::remainder(start.yaw - target_.yaw, 2.0 * M_PI)) <= params_.goal_yaw_tolerance;
-        if (std::hypot(start.x - target_.x, start.y - target_.y) <= params_.goal_tolerance && yaw_reached)
+        const auto reached = [&](const PlannerPose &pose)
+        {
+            const bool yaw_reached = !params_.use_goal_yaw || std::abs(std::remainder(start.yaw - pose.yaw, 2.0 * M_PI)) <= params_.goal_yaw_tolerance;
+            return std::hypot(start.x - pose.x, start.y - pose.y) <= params_.goal_tolerance && yaw_reached;
+        };
+        if (reached(target_) || (relaxed_ && !path_.empty() && reached(path_.back())))
         {
             RCLCPP_DEBUG(get_logger(), "Goal reached");
             goal_.reset();
@@ -221,7 +240,21 @@ private:
             shift_reported_ = true;
             RCLCPP_WARN(get_logger(), "Goal too close to an obstacle: stopping %.0f cm from it", 100.0 * shift);
         }
-        const PlanResult result = planHybridAStar(local, start, target_, params_);
+        PlanResult result;
+        if (!relaxed_)
+        {
+            result = planHybridAStar(local, start, target_, params_);
+        }
+        if (!result.success)
+        {
+            result = planHybridAStar(local, start, target_, relaxedParams(shift));
+            if (result.success && !relaxed_)
+            {
+                relaxed_ = true;
+                const PlannerPose &end = result.path.back();
+                RCLCPP_WARN(get_logger(), "No exact path to the goal: arriving %.0f cm and %.0f degrees off", 100.0 * std::hypot(end.x - goal_->x, end.y - goal_->y), 180.0 / M_PI * std::abs(std::remainder(end.yaw - goal_->yaw, 2.0 * M_PI)));
+            }
+        }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
         last_plan_time_ = this->now();
@@ -236,6 +269,7 @@ private:
         else
         {
             ++failures_;
+            relaxed_ = false;
             path_.clear();
             RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "No path to the goal (%d expansions, %.0f ms)", result.expansions, ms);
             if (failures_ >= max_failures_)
@@ -256,6 +290,9 @@ private:
     std::optional<PlannerPose> goal_;
     PlannerPose target_;
     bool shift_reported_ = false;
+    bool relaxed_ = false;
+    double relaxed_goal_tolerance_ = 0.3;
+    double relaxed_goal_yaw_tolerance_ = M_PI / 6.0;
     std::vector<PlannerPose> path_;
     bool manoeuvring_ = false;
     rclcpp::Time last_plan_time_{0, 0, RCL_ROS_TIME};
