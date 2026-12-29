@@ -35,6 +35,7 @@ find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
     "msg/TrackingError.msg"
+    "srv/SetMode.srv"
     DEPENDENCIES std_msgs
 )
 rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} "rosidl_typesupport_cpp")
@@ -183,6 +184,7 @@ target_link_libraries(controller_multiplexer_node
     lifecycle_msgs::lifecycle_msgs
     ackermann_msgs::ackermann_msgs
     std_srvs::std_srvs
+    ${cpp_typesupport_target}
 )
 
 # ==========================================

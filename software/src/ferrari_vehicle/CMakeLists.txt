@@ -15,6 +15,7 @@ find_package(rclcpp REQUIRED)
 find_package(rcl_interfaces REQUIRED)
 find_package(ackermann_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
@@ -91,6 +92,7 @@ target_link_libraries(ferrari_twin_node
     nav_msgs::nav_msgs
     sensor_msgs::sensor_msgs
     ackermann_msgs::ackermann_msgs
+    std_srvs::std_srvs
     geometry_msgs::geometry_msgs
     tf2::tf2
     tf2_ros::tf2_ros

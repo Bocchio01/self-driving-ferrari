@@ -20,6 +20,15 @@ ControllerMultiplexerNode::ControllerMultiplexerNode(const rclcpp::NodeOptions &
     mode_pub_ = this->create_publisher<std_msgs::msg::String>("mode", rclcpp::QoS(1).transient_local());
     publishMode();
 
+    available_modes_pub_ = this->create_publisher<std_msgs::msg::String>("available_modes", rclcpp::QoS(1).transient_local());
+    std_msgs::msg::String available;
+    for (const auto &mode : modes_)
+    {
+        available.data += (available.data.empty() ? "" : ",") + mode.name;
+    }
+    available_modes_pub_->publish(available);
+    set_mode_srv_ = this->create_service<ferrari_control::srv::SetMode>("set_mode", std::bind(&ControllerMultiplexerNode::handleSetMode, this, std::placeholders::_1, std::placeholders::_2));
+
     const auto period = std::chrono::duration<double>(1.0 / std::max(1.0, control_rate_hz));
     control_timer_ = this->create_wall_timer(
         std::chrono::duration_cast<std::chrono::milliseconds>(period),
@@ -219,15 +228,42 @@ void ControllerMultiplexerNode::handleSwitchController(
 {
     (void)request;
 
-    current_mode_idx_ = (current_mode_idx_ + 1) % modes_.size();
-    command_state_ = CommandState{}; // drop stale commands from the previous controller(s)
-    publishMode();
+    selectMode((current_mode_idx_ + 1) % modes_.size());
 
     response->success = true;
     response->message = "Requested mode " + modes_[current_mode_idx_].name +
                         " — controllers will come up as they become available";
     RCLCPP_DEBUG(this->get_logger(), "%s", response->message.c_str());
     // Actual activation/deactivation happens on the next reconcileControllers() tick.
+}
+
+void ControllerMultiplexerNode::handleSetMode(
+    const std::shared_ptr<ferrari_control::srv::SetMode::Request> request,
+    std::shared_ptr<ferrari_control::srv::SetMode::Response> response)
+{
+    const auto it = std::find_if(modes_.begin(), modes_.end(), [&request](const ModeConfig &mode)
+                                 { return mode.name == request->mode; });
+    if (it == modes_.end())
+    {
+        response->success = false;
+        response->message = "Unknown mode " + request->mode;
+        return;
+    }
+
+    const auto index = static_cast<size_t>(std::distance(modes_.begin(), it));
+    if (index != current_mode_idx_)
+    {
+        selectMode(index);
+    }
+    response->success = true;
+    response->message = "Requested mode " + it->name;
+}
+
+void ControllerMultiplexerNode::selectMode(size_t index)
+{
+    current_mode_idx_ = index;
+    command_state_ = CommandState{};
+    publishMode();
 }
 
 int main(int argc, char **argv)

@@ -12,6 +12,8 @@
 #include <lifecycle_msgs/srv/change_state.hpp>
 #include <ackermann_msgs/msg/ackermann_drive_stamped.hpp>
 
+#include "ferrari_control/srv/set_mode.hpp"
+
 class ControllerMultiplexerNode : public rclcpp::Node
 {
 public:
@@ -70,6 +72,10 @@ private:
     void handleSwitchController(
         const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
         std::shared_ptr<std_srvs::srv::Trigger::Response> response);
+    void handleSetMode(
+        const std::shared_ptr<ferrari_control::srv::SetMode::Request> request,
+        std::shared_ptr<ferrari_control::srv::SetMode::Response> response);
+    void selectMode(size_t index);
 
     std::vector<ModeConfig> modes_;
     size_t current_mode_idx_{0};
@@ -79,7 +85,9 @@ private:
 
     rclcpp::Publisher<ackermann_msgs::msg::AckermannDriveStamped>::SharedPtr cmd_pub_;
     rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr switch_controller_srv_;
+    rclcpp::Service<ferrari_control::srv::SetMode>::SharedPtr set_mode_srv_;
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr mode_pub_;
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr available_modes_pub_;
     void publishMode();
     rclcpp::TimerBase::SharedPtr control_timer_;
     rclcpp::TimerBase::SharedPtr reconcile_timer_;

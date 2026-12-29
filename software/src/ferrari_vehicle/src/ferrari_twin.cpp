@@ -5,9 +5,12 @@
 
 #include <tf2/LinearMath/Quaternion.hpp>
 #include <ackermann_msgs/msg/ackermann_drive_stamped.hpp>
+#include <std_srvs/srv/set_bool.hpp>
+#include <std_srvs/srv/trigger.hpp>
 
 #include "ferrari_vehicle/vehicle_model_factory.hpp"
 #include "ferrari_vehicle/msg/odom_lite.hpp"
+#include "ferrari_vehicle/msg/vehicle_status.hpp"
 
 using namespace vehicle_models;
 using namespace vehicle_models::ackermann::kinematic_cartesian;
@@ -38,6 +41,25 @@ public:
         imu_pub_ = this->create_publisher<sensor_msgs::msg::Imu>("imu_raw", rclcpp::SensorDataQoS());
         truth_pub_ = this->create_publisher<ferrari_vehicle::msg::OdomLite>("ground_truth", 10);
 
+        status_pub_ = this->create_publisher<ferrari_vehicle::msg::VehicleStatus>("status", rclcpp::SensorDataQoS());
+        set_actuators_srv_ = this->create_service<std_srvs::srv::SetBool>("set_actuators", [this](const std::shared_ptr<std_srvs::srv::SetBool::Request> request, std::shared_ptr<std_srvs::srv::SetBool::Response> response)
+                                                                          {
+            armed_ = request->data;
+            response->success = true;
+            response->message = armed_ ? "Vehicle armed" : "Vehicle disarmed"; });
+        toggle_actuators_srv_ = this->create_service<std_srvs::srv::Trigger>("toggle_actuators", [this](const std::shared_ptr<std_srvs::srv::Trigger::Request>, std::shared_ptr<std_srvs::srv::Trigger::Response> response)
+                                                                             {
+            armed_ = !armed_;
+            response->success = true;
+            response->message = armed_ ? "Vehicle armed" : "Vehicle disarmed"; });
+        status_timer_ = this->create_wall_timer(std::chrono::milliseconds(100), [this]()
+                                                {
+            ferrari_vehicle::msg::VehicleStatus status;
+            status.header.stamp = this->get_clock()->now();
+            status.header.frame_id = "base_link";
+            status.armed = armed_;
+            status_pub_->publish(status); });
+
         timer_ = this->create_wall_timer(
             std::chrono::milliseconds(static_cast<int>(dt * 1000)),
             std::bind(&FerrariTwinNode::timer_callback, this));
@@ -53,6 +75,10 @@ private:
     void timer_callback()
     {
         auto x = Model::toVector(x_);
+        if (!armed_)
+        {
+            u_ = Command{};
+        }
         auto u = Model::toVector(u_);
 
         x = model_.step(x, u, dt);
@@ -114,6 +140,12 @@ private:
         }
         imu_pub_->publish(imu_msg);
     }
+
+    bool armed_ = true;
+    rclcpp::Publisher<ferrari_vehicle::msg::VehicleStatus>::SharedPtr status_pub_;
+    rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr set_actuators_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr toggle_actuators_srv_;
+    rclcpp::TimerBase::SharedPtr status_timer_;
 
     Model model_;
     State x_;

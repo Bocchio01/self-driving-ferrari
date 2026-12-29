@@ -15,6 +15,7 @@
 #include "network/network.hpp"
 #include "network/subscribers/ackermann_cmd.hpp"
 #include "network/services/toggle_arm_actuators.hpp"
+#include "network/services/set_actuators.hpp"
 #include "network/publishers/status.hpp"
 #include "network/publishers/odom.hpp"
 #include "network/publishers/imu.hpp"
@@ -38,6 +39,7 @@ sensors::Encoder encoder(&Wire2, 26);
 Network &network = Network::getInstance();
 SubscriberAckermannCmd sub_control_cmd;
 ServiceToggleArmActuators srv_toggle_arm_actuators;
+ServiceSetActuators srv_set_actuators;
 PublisherOdom publisher_odometry(30.0f);
 PublisherImu publisher_imu(imu, 50.0f);
 
@@ -84,6 +86,7 @@ void setup()
     network.addPublisher(publisher_status);
     network.addSubscriber(sub_control_cmd);
     network.addService(srv_toggle_arm_actuators);
+    network.addService(srv_set_actuators);
     network.bindVehicle(ferrari);
     network.configure(Serial1, 1000000, "ferrari_node", RCUTILS_LOG_SEVERITY_INFO);
 

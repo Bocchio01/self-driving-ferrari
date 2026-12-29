@@ -18,6 +18,9 @@
     <exec_depend>ackermann_msgs</exec_depend>
     <exec_depend>tf2_ros_py</exec_depend>
     <exec_depend>ferrari_control</exec_depend>
+    <exec_depend>ferrari_planning</exec_depend>
+    <exec_depend>ferrari_vehicle</exec_depend>
+    <exec_depend>rcl_interfaces</exec_depend>
     <exec_depend>python3-opencv</exec_depend>
     <exec_depend>python3-numpy</exec_depend>
 
