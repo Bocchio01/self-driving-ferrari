@@ -96,7 +96,7 @@ public:
         path_pub_ = this->create_publisher<nav_msgs::msg::Path>("global_path", rclcpp::QoS(1).transient_local());
         costmap_sub_ = this->create_subscription<nav_msgs::msg::OccupancyGrid>("global_costmap", rclcpp::QoS(1).transient_local(), [this](const nav_msgs::msg::OccupancyGrid::SharedPtr msg)
                                                                               { costmap_ = toCostGrid(*msg); });
-        goal_sub_ = this->create_subscription<geometry_msgs::msg::PoseStamped>("goal_pose", 10, std::bind(&GlobalPlannerNode::goalCallback, this, std::placeholders::_1));
+        goal_sub_ = this->create_subscription<geometry_msgs::msg::PoseStamped>("goal_pose", 1, std::bind(&GlobalPlannerNode::goalCallback, this, std::placeholders::_1));
         timer_ = this->create_wall_timer(std::chrono::duration<double>(period), std::bind(&GlobalPlannerNode::plan, this));
     }
 
@@ -108,7 +108,9 @@ private:
         {
             try
             {
-                in_map = tf_buffer_->transform(*msg, map_frame_, tf2::durationFromSec(0.2));
+                geometry_msgs::msg::PoseStamped latest = *msg;
+                latest.header.stamp = builtin_interfaces::msg::Time();
+                in_map = tf_buffer_->transform(latest, map_frame_, tf2::durationFromSec(0.2));
             }
             catch (const tf2::TransformException &e)
             {
