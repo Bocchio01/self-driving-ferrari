@@ -28,7 +28,7 @@ vehicle::Vehicle<vehicle::kinematics::Ackermann> ferrari;
 vehicle::kinematics::Ackermann ackermann_kinematics;
 vehicle::actuators::Steering actuator_steering(28);
 vehicle::actuators::Propulsion actuator_propulsion(29, 30, 31, 32);
-PID controller_angular_velocity(071.8f / 100.0f, 043.1f / 100.0f, 000.0f / 100.0f);
+PID controller_angular_velocity(100.0f / 100.0f, 200.0f / 100.0f, 000.0f / 100.0f);
 PID controller_angular_position(575.0f / 100.0f, 000.0f / 100.0f, 014.0f / 100.0f);
 
 // Sensors

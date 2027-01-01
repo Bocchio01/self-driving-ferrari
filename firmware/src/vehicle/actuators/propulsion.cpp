@@ -75,6 +75,7 @@ void Propulsion::setControllerAngularVelocity(PID *controller_angular_velocity, 
     this->controller_angular_velocity = controller_angular_velocity;
     this->feedback_callback_angular_velocity = feedback_callback;
     this->controller_angular_velocity->setOutputLimits(Actuators::MIN_MOTOR_PWM, Actuators::MAX_MOTOR_PWM);
+    this->controller_angular_velocity->setIntegralLimit(Actuators::MAX_SPEED_INTEGRAL_PWM);
 }
 
 void Propulsion::setControllerAngularPosition(PID *controller_angular_position, FeedbackCallback feedback_callback)
@@ -142,6 +143,11 @@ bool Propulsion::update()
         {
             if (fabsf(this->target_angular_velocity) < 0.1f)
             {
+                this->controller_angular_velocity->resetIntegral();
+            }
+            else if ((this->target_angular_velocity > 0.0f) != this->driving_forward)
+            {
+                this->driving_forward = this->target_angular_velocity > 0.0f;
                 this->controller_angular_velocity->resetIntegral();
             }
             motor_pwm += this->controller_angular_velocity->compute(this->target_angular_velocity, this->current_angular_velocity);

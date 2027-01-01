@@ -70,5 +70,6 @@ namespace vehicle::actuators
 
         ControllerType controller_type = ControllerType::SPEED;
         int16_t motor_pwm = 0; // [unitless] [-255, +255]
+        bool driving_forward = true;
     };
 }

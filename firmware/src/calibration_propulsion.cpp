@@ -11,7 +11,7 @@
 #undef protected
 #include "sensors/encoder.hpp"
 
-PID controller_angular_velocity(071.8f / 100.0f, 043.1f / 100.0f, 000.0f / 100.0f);
+PID controller_angular_velocity(100.0f / 100.0f, 200.0f / 100.0f, 000.0f / 100.0f);
 PID controller_angular_position(575.0f / 100.0f, 000.0f / 100.0f, 014.0f / 100.0f);
 vehicle::actuators::Propulsion actuator_propulsion(29, 30, 31, 32);
 

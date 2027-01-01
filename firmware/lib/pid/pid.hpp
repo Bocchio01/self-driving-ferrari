@@ -30,7 +30,8 @@ public:
 
         double error = setpoint - measured_value;
         this->integral_ += error * dt;
-        this->integral_ = constrain(this->integral_, this->output_min_, this->output_max_);
+        const double bound = this->ki_ != 0.0 ? this->integral_limit_ / fabs(this->ki_) : this->integral_limit_;
+        this->integral_ = constrain(this->integral_, -bound, bound);
         double derivative = dt > 1e-6 ? -(measured_value - this->previous_measured_value_) / dt : 0;
         this->previous_error_ = error;
         this->previous_measured_value_ = measured_value;
@@ -72,6 +73,8 @@ public:
         this->integral_ = constrain(this->integral_, this->output_min_, this->output_max_);
     }
 
+    void setIntegralLimit(double limit) { this->integral_limit_ = limit; }
+
     void setKp(double kp) { this->kp_ = kp; }
     void setKi(double ki) { this->ki_ = ki; }
     void setKd(double kd) { this->kd_ = kd; }
@@ -91,4 +94,5 @@ private:
     double previous_measured_value_;
 
     double output_, output_min_, output_max_;
+    double integral_limit_ = 1e6;
 };

@@ -73,58 +73,17 @@ namespace vehicle::configs
         static constexpr float LOOP_RATE = 50.0f; // [Hz] Loop update rate
 
         // Propulsion actuator configuration
-        static constexpr LookupTable<42, float, int16_t> ANGULAR_VELOCITY_TO_MOTOR_PWM = {// [m/s] -> [-255-+255]
-                                                                                          {
-                                                                                              // Reverse direction
-                                                                                              {-2.782f / Kinematic::WHEEL_RADIUS, -150},
-                                                                                              {-2.736f / Kinematic::WHEEL_RADIUS, -140},
-                                                                                              {-2.449f / Kinematic::WHEEL_RADIUS, -130},
-                                                                                              {-2.362f / Kinematic::WHEEL_RADIUS, -120},
-                                                                                              {-2.135f / Kinematic::WHEEL_RADIUS, -110},
-                                                                                              {-1.937f / Kinematic::WHEEL_RADIUS, -100},
-                                                                                              {-1.730f / Kinematic::WHEEL_RADIUS, -90},
-                                                                                              {-1.559f / Kinematic::WHEEL_RADIUS, -80},
-                                                                                              {-1.312f / Kinematic::WHEEL_RADIUS, -70},
-                                                                                              {-1.092f / Kinematic::WHEEL_RADIUS, -60},
-                                                                                              {-0.952f / Kinematic::WHEEL_RADIUS, -50},
-                                                                                              {-0.693f / Kinematic::WHEEL_RADIUS, -40},
-                                                                                              {-0.525f / Kinematic::WHEEL_RADIUS, -30},
-                                                                                              {-0.323f / Kinematic::WHEEL_RADIUS, -20},
-                                                                                              {-0.115f / Kinematic::WHEEL_RADIUS, -10},
-
-                                                                                              // Rest
-                                                                                              {+0.000f / Kinematic::WHEEL_RADIUS, +0},
-
-                                                                                              // Forward direction
-                                                                                              {+0.141f / Kinematic::WHEEL_RADIUS, +10},
-                                                                                              {+0.315f / Kinematic::WHEEL_RADIUS, +20},
-                                                                                              {+0.543f / Kinematic::WHEEL_RADIUS, +30},
-                                                                                              {+0.742f / Kinematic::WHEEL_RADIUS, +40},
-                                                                                              {+0.934f / Kinematic::WHEEL_RADIUS, +50},
-                                                                                              {+0.998f / Kinematic::WHEEL_RADIUS, +60},
-                                                                                              {+1.370f / Kinematic::WHEEL_RADIUS, +70},
-                                                                                              {+1.546f / Kinematic::WHEEL_RADIUS, +80},
-                                                                                              {+1.760f / Kinematic::WHEEL_RADIUS, +90},
-                                                                                              {+1.541f / Kinematic::WHEEL_RADIUS, +100},
-                                                                                              {+2.083f / Kinematic::WHEEL_RADIUS, +110},
-                                                                                              {+2.352f / Kinematic::WHEEL_RADIUS, +120},
-                                                                                              {+2.367f / Kinematic::WHEEL_RADIUS, +130},
-                                                                                              {+2.707f / Kinematic::WHEEL_RADIUS, +140},
-                                                                                              {+2.984f / Kinematic::WHEEL_RADIUS, +150},
-                                                                                              {+2.981f / Kinematic::WHEEL_RADIUS, +160},
-                                                                                              {+3.042f / Kinematic::WHEEL_RADIUS, +170},
-                                                                                              {+3.174f / Kinematic::WHEEL_RADIUS, +180},
-                                                                                              {+3.506f / Kinematic::WHEEL_RADIUS, +190},
-                                                                                              {+3.670f / Kinematic::WHEEL_RADIUS, +200},
-                                                                                              {+3.764f / Kinematic::WHEEL_RADIUS, +210},
-                                                                                              {+3.619f / Kinematic::WHEEL_RADIUS, +220},
-                                                                                              {+3.963f / Kinematic::WHEEL_RADIUS, +230},
-                                                                                              {+3.666f / Kinematic::WHEEL_RADIUS, +240},
-                                                                                              {+4.185f / Kinematic::WHEEL_RADIUS, +250},
-                                                                                              {+4.141f / Kinematic::WHEEL_RADIUS, +255},
-                                                                                          }};
-        static constexpr int16_t MAX_MOTOR_PWM = ANGULAR_VELOCITY_TO_MOTOR_PWM(+Kinematic::MAX_SPEED / Kinematic::WHEEL_RADIUS); // [-255-+255]
-        static constexpr int16_t MIN_MOTOR_PWM = ANGULAR_VELOCITY_TO_MOTOR_PWM(-Kinematic::MAX_SPEED / Kinematic::WHEEL_RADIUS); // [-255-+255] Maybe put a specific reverse speed limit here, if needed
+        static constexpr LookupTable<5, float, int16_t> ANGULAR_VELOCITY_TO_MOTOR_PWM = {// [m/s] -> [-255-+255]
+                                                                                         {
+                                                                                             {-4.185f / Kinematic::WHEEL_RADIUS, -189},
+                                                                                             {-0.020f / Kinematic::WHEEL_RADIUS, -23},
+                                                                                             {+0.000f / Kinematic::WHEEL_RADIUS, +0},
+                                                                                             {+0.020f / Kinematic::WHEEL_RADIUS, +21},
+                                                                                             {+4.185f / Kinematic::WHEEL_RADIUS, +187},
+                                                                                         }};
+        static constexpr int16_t MAX_MOTOR_PWM = +100; // [-255-+255]
+        static constexpr int16_t MIN_MOTOR_PWM = -100; // [-255-+255]
+        static constexpr float MAX_SPEED_INTEGRAL_PWM = 30.0f;
 
         // Steering actuator configuration
         static constexpr LookupTable<11, float, float> STEERING_ANGLE_TO_SERVO_PWM = {// [rad] -> float[0-255]
