@@ -11,7 +11,7 @@ def generate_launch_description():
         output="screen",
         parameters=[
             {
-                "port": "/dev/ttyUSB0",
+                "port": "/dev/lidar",
                 "baudrate": 230400,
                 "frame_id": "lidar_link",
                 "scan_bins": 450,

@@ -314,6 +314,33 @@ sudo reboot
 ```
 
 
+### LiDAR over GPIO (UART3)
+
+The LD19 LiDAR is read through UART3, since the primary UART is used by the micro-ROS agent.
+
+| LD19 | Connection |
+|---|---|
+| P5V | 5V of the external power supply (not the RaspberryPi pins) |
+| GND | GND of the power supply and a GND of the RaspberryPi (e.g. pin 34) |
+| Tx | pin 29 (GPIO5, RXD3) |
+| PWM | GND (e.g. pin 30), so that the LiDAR regulates its own speed |
+
+Add `dtoverlay=uart3` to `/boot/firmware/config.txt`, under `[all]`.
+
+Add the following udev rule to `/etc/udev/rules.d/10-local.rules`, to get a stable device name:
+
+```bash
+SUBSYSTEM=="tty", KERNELS=="fe201600.serial", SYMLINK+="lidar", GROUP="dialout", MODE="0660"
+```
+
+Reboot, then check that the data is coming in (the bytes `54 2c` should repeat):
+
+```bash
+ls -l /dev/lidar
+stty -F /dev/lidar 230400 raw && timeout 2 xxd /dev/lidar | head
+```
+
+
 ### Camera setup (IMX219)
 
 To make the camera work, we need to install the following packages:
