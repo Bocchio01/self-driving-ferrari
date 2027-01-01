@@ -21,6 +21,9 @@ namespace ferrari_mapping
         double likelihood_radius = 14.0;
         double keyframe_distance = 0.10;
         double keyframe_angle = 0.087;
+        double still_distance = 0.02;
+        double still_angle = 0.035;
+        int still_refresh_scans = 10;
         int bootstrap_scans = 3;
         bool mapping = true;
         bool relocalization = true;
@@ -44,6 +47,7 @@ namespace ferrari_mapping
         double score = 0.0;
         bool matched = false;
         bool keyframe = false;
+        bool refreshed = false;
         double inlier_ratio = 1.0;
         bool suspect = false;
         bool lost = false;
@@ -71,6 +75,8 @@ namespace ferrari_mapping
     private:
         bool locate(const std::vector<Eigen::Vector2d> &points_base, const Pose2D &center, const SearchWindow &window, Pose2D &found) const;
         void integrate(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_map);
+        void insert(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_map);
+        bool refreshWhileStill(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_odom, const SlamResult &result);
 
         SlamParams params_;
         OccupancyGrid grid_;
@@ -79,6 +85,9 @@ namespace ferrari_mapping
         Pose2D map_to_odom_;
         Pose2D last_keyframe_;
         bool has_keyframe_ = false;
+        Pose2D still_odom_;
+        Pose2D still_pose_;
+        int still_scans_ = 0;
         size_t keyframes_ = 0;
         int scans_ = 0;
         int suspect_scans_ = 0;

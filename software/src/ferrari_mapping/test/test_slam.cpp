@@ -376,6 +376,50 @@ TEST(SlamCore, DoesNotIntegrateScansThatDisagreeWithTheMap)
     EXPECT_EQ(slam.keyframeCount(), keyframes);
 }
 
+TEST(SlamCore, UpdatesTheMapWhileStandingStill)
+{
+    const auto world = hallWorld();
+    auto blocked = world;
+    addRectangle(blocked, 5.8, -3.75, 0.6, 0.2);
+
+    SlamCore slam{SlamParams()};
+    buildMap(slam, world);
+
+    std::mt19937 rng(31);
+    const Pose2D truth = ellipse(0.0);
+    const auto stand = [&](const std::vector<Segment> &surroundings)
+    {
+        for (int k = 0; k < 40; ++k)
+        {
+            slam.process(simulateScan(surroundings, truth, rng), kLidarInBase, Pose2D{});
+        }
+    };
+    const auto boxInTheMap = [&]()
+    {
+        for (double y = -3.90; y <= -3.80; y += 0.05)
+        {
+            int ix, iy;
+            slam.grid().worldToCell(5.8, y, ix, iy);
+            if (slam.grid().isOccupied(ix, iy))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    stand(world);
+    const size_t keyframes = slam.keyframeCount();
+    ASSERT_FALSE(boxInTheMap());
+
+    stand(blocked);
+    EXPECT_TRUE(boxInTheMap());
+
+    stand(world);
+    EXPECT_FALSE(boxInTheMap());
+    EXPECT_EQ(slam.keyframeCount(), keyframes);
+}
+
 TEST(PoseGraph, SpreadsTheDriftOfASquareLoop)
 {
     PoseGraph graph;

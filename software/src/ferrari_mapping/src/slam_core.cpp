@@ -57,7 +57,7 @@ namespace ferrari_mapping
         return true;
     }
 
-    void SlamCore::integrate(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_map)
+    void SlamCore::insert(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_map)
     {
         const double c = std::cos(pose_map.yaw), s = std::sin(pose_map.yaw);
         auto toWorld = [&](const Eigen::Vector2d &p)
@@ -73,9 +73,44 @@ namespace ferrari_mapping
         }
         grid_.integrate(toWorld(sensor_origin_base), hits);
         field_.update(grid_, pose_map.x, pose_map.y, params_.likelihood_radius, params_.likelihood_sigma);
+    }
+
+    void SlamCore::integrate(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_map)
+    {
+        insert(points_base, sensor_origin_base, pose_map);
         last_keyframe_ = pose_map;
         has_keyframe_ = true;
         ++keyframes_;
+    }
+
+    bool SlamCore::refreshWhileStill(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_odom, const SlamResult &result)
+    {
+        if (!result.matched || result.inlier_ratio < params_.lost_inlier_ratio)
+        {
+            still_scans_ = 0;
+            return false;
+        }
+
+        const auto moved = [&](const Pose2D &from, const Pose2D &to)
+        {
+            return std::hypot(to.x - from.x, to.y - from.y) > params_.still_distance || std::abs(normalizeAngle(to.yaw - from.yaw)) > params_.still_angle;
+        };
+        const Pose2D pose_map = compose(map_to_odom_, pose_odom);
+        if (still_scans_ == 0 || moved(still_odom_, pose_odom) || moved(still_pose_, pose_map))
+        {
+            still_odom_ = pose_odom;
+            still_pose_ = pose_map;
+            still_scans_ = 1;
+            return false;
+        }
+        if (++still_scans_ <= params_.still_refresh_scans)
+        {
+            return false;
+        }
+
+        still_scans_ = 1;
+        insert(points_base, sensor_origin_base, still_pose_);
+        return true;
     }
 
     SlamResult SlamCore::process(const std::vector<Eigen::Vector2d> &points_base, const Eigen::Vector2d &sensor_origin_base, const Pose2D &pose_odom)
@@ -190,6 +225,10 @@ namespace ferrari_mapping
                 last_keyframe_ = pose_map;
                 has_keyframe_ = true;
             }
+        }
+        else if (params_.mapping)
+        {
+            result.refreshed = refreshWhileStill(points_base, sensor_origin_base, pose_odom, result);
         }
 
         result.pose_map = pose_map;
