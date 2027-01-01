@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
@@ -90,6 +91,9 @@ public:
         this->declare_parameter<bool>("allow_reverse", true);
         odom_frame_ = this->declare_parameter<std::string>("odom_frame", "odom");
         scan_timeout_s_ = this->declare_parameter<double>("costmap_timeout_s", 0.5);
+        obstacle_memory_s_ = this->declare_parameter<double>("obstacle_memory_s", 8.0);
+        replan_confirm_s_ = this->declare_parameter<double>("replan_confirm_s", 1.0);
+        reroute_length_ratio_ = this->declare_parameter<double>("reroute_length_ratio", 0.7);
         const double period = this->declare_parameter<double>("check_period_s", 0.5);
         periodic_replan_s_ = this->declare_parameter<double>("periodic_replan_s", 10.0);
         deviation_replan_m_ = this->declare_parameter<double>("deviation_replan_m", 0.6);
@@ -132,6 +136,8 @@ private:
         relaxed_ = false;
         failures_ = 0;
         path_.clear();
+        remembered_.clear();
+        blocked_since_.reset();
         RCLCPP_DEBUG(get_logger(), "New goal (%.2f, %.2f) in %s", goal_->x, goal_->y, map_frame_.c_str());
         plan();
     }
@@ -166,7 +172,7 @@ private:
         return relaxed;
     }
 
-    bool addScanObstacles(CostGrid &grid) const
+    bool addScanObstacles(CostGrid &grid)
     {
         if (!scan_.valid() || (this->now() - scan_time_).seconds() >= scan_timeout_s_)
         {
@@ -206,9 +212,61 @@ private:
                 const int cost = scan_.cost(c * dx + s * dy, -s * dx + c * dy);
                 auto &cell = grid.data[static_cast<size_t>(y) * grid.width + x];
                 cell = static_cast<int8_t>(std::max<int>(cell, cost));
+                if (cost >= params_.lethal_threshold)
+                {
+                    remembered_[cellKey(grid, x, y)] = this->now();
+                }
             }
         }
         return true;
+    }
+
+    static long long cellKey(const CostGrid &grid, int x, int y)
+    {
+        const long long wx = std::llround(grid.origin_x / grid.resolution) + x;
+        const long long wy = std::llround(grid.origin_y / grid.resolution) + y;
+        return (wx << 32) ^ (wy & 0xffffffffLL);
+    }
+
+    bool addRememberedObstacles(CostGrid &grid)
+    {
+        const rclcpp::Time now = this->now();
+        const long long x0 = std::llround(grid.origin_x / grid.resolution);
+        const long long y0 = std::llround(grid.origin_y / grid.resolution);
+        for (auto it = remembered_.begin(); it != remembered_.end();)
+        {
+            if ((now - it->second).seconds() > obstacle_memory_s_)
+            {
+                it = remembered_.erase(it);
+                continue;
+            }
+            const long long x = (it->first >> 32) - x0;
+            const long long y = static_cast<int32_t>(it->first & 0xffffffffLL) - y0;
+            if (x >= 0 && y >= 0 && x < grid.width && y < grid.height)
+            {
+                auto &cell = grid.data[static_cast<size_t>(y) * grid.width + x];
+                cell = static_cast<int8_t>(std::max<int>(cell, std::ceil(params_.lethal_threshold)));
+            }
+            ++it;
+        }
+        return !remembered_.empty();
+    }
+
+    size_t nearestIndex(const PlannerPose &pose) const
+    {
+        const auto closer = [&](const PlannerPose &a, const PlannerPose &b)
+        { return std::hypot(a.x - pose.x, a.y - pose.y) < std::hypot(b.x - pose.x, b.y - pose.y); };
+        return std::distance(path_.begin(), std::min_element(path_.begin(), path_.end(), closer));
+    }
+
+    static double lengthFrom(const std::vector<PlannerPose> &path, size_t first)
+    {
+        double length = 0.0;
+        for (size_t i = first + 1; i < path.size(); ++i)
+        {
+            length += std::hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+        }
+        return length;
     }
 
     bool collides(const CostGrid &grid, const PlannerPose &pose) const
@@ -218,28 +276,43 @@ private:
                            { return grid.cost(pose.x + c * offset, pose.y + s * offset) >= params_.lethal_threshold; });
     }
 
-    bool replanNeeded(const CostGrid &grid, const PlannerPose &start)
+    enum class Replan
     {
-        if (path_.empty() || (!manoeuvring_ && (this->now() - last_plan_time_).seconds() >= periodic_replan_s_))
+        none,
+        periodic,
+        required
+    };
+
+    Replan replanNeeded(const CostGrid &grid, const PlannerPose &start)
+    {
+        if (path_.empty())
         {
-            return true;
+            return Replan::required;
         }
 
-        double nearest = std::numeric_limits<double>::max();
-        for (const auto &p : path_)
+        const PlannerPose &nearest = path_[nearestIndex(start)];
+        if (std::hypot(nearest.x - start.x, nearest.y - start.y) > deviation_replan_m_)
         {
-            nearest = std::min(nearest, std::hypot(p.x - start.x, p.y - start.y));
-        }
-        if (nearest > deviation_replan_m_)
-        {
-            return true;
+            return Replan::required;
         }
 
         const bool start_collides = collides(grid, start);
-        return std::any_of(path_.begin(), path_.end(), [&](const PlannerPose &p)
-                           {
-                               const bool escaping = start_collides && std::hypot(p.x - start.x, p.y - start.y) < params_.start_clearance_radius;
-                               return !escaping && collides(grid, p); });
+        const bool blocked = std::any_of(path_.begin() + nearestIndex(start), path_.end(), [&](const PlannerPose &p)
+                                         {
+                                             const bool escaping = start_collides && std::hypot(p.x - start.x, p.y - start.y) < params_.start_clearance_radius;
+                                             return !escaping && collides(grid, p); });
+        if (blocked)
+        {
+            if (!blocked_since_)
+            {
+                blocked_since_ = this->now();
+            }
+            return (this->now() - *blocked_since_).seconds() >= replan_confirm_s_ ? Replan::required : Replan::none;
+        }
+        blocked_since_.reset();
+
+        const bool due = !manoeuvring_ && (this->now() - last_plan_time_).seconds() >= periodic_replan_s_;
+        return due ? Replan::periodic : Replan::none;
     }
 
     PlanResult search(const CostGrid &grid, const PlannerPose &start)
@@ -306,7 +379,9 @@ private:
 
         CostGrid live = costmap_;
         const bool scanned = addScanObstacles(live);
-        if (!replanNeeded(live, start))
+        const bool remembered = addRememberedObstacles(live);
+        const Replan replan = replanNeeded(live, start);
+        if (replan == Replan::none)
         {
             return;
         }
@@ -315,13 +390,18 @@ private:
 
         const auto t0 = std::chrono::steady_clock::now();
         PlanResult result = search(live, start);
-        if (!result.success && scanned)
+        if (!result.success && (scanned || remembered))
         {
             result = search(costmap_, start);
         }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
         last_plan_time_ = this->now();
+        blocked_since_.reset();
+        if (replan == Replan::periodic && (!result.success || lengthFrom(result.path, 0) > reroute_length_ratio_ * lengthFrom(path_, nearestIndex(start))))
+        {
+            return;
+        }
         if (result.success)
         {
             failures_ = 0;
@@ -349,6 +429,11 @@ private:
     CostGrid scan_;
     rclcpp::Time scan_time_{0, 0, RCL_ROS_TIME};
     double scan_timeout_s_ = 0.5;
+    std::unordered_map<long long, rclcpp::Time> remembered_;
+    std::optional<rclcpp::Time> blocked_since_;
+    double obstacle_memory_s_ = 8.0;
+    double replan_confirm_s_ = 1.0;
+    double reroute_length_ratio_ = 0.7;
     rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr scan_sub_;
     double crop_margin_ = 5.0;
     int max_failures_ = 3;
