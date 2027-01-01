@@ -98,7 +98,8 @@ function updateArming() {
     if (vehicle === null) chip("armed", "arming unknown", "warn");
     else chip("armed", vehicle.armed ? "ARMED" : "disarmed", vehicle.armed ? "bad" : "ok");
     const impacts = vehicle ? vehicle.impact_count : 0;
-    chip("impact", impacts ? `impacts ${impacts} · last ${fmt(vehicle.last_impact_g, 1, " g")}` : "", impacts ? "warn" : "hidden");
+    const last = impacts ? ` · last ${fmt(vehicle.last_impact_g, 1, " g")}` : "";
+    chip("impact", vehicle ? `impacts ${impacts}${last}` : "", vehicle ? (impacts ? "warn" : "") : "hidden");
 }
 
 function updateText() {
