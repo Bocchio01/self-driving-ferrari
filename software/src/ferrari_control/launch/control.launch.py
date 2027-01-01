@@ -139,14 +139,7 @@ def generate_launch_description():
         name="longitudinal_pid_controller_node",
         namespace="control",
         condition=is_onboard,
-        parameters=[
-            vehicle_config,
-            {
-                "kp": 1.0,
-                "ki": 0.0,
-                "kd": 0.1,
-            },
-        ],
+        parameters=[vehicle_config],
     )
 
     controller_multiplexer_node = Node(

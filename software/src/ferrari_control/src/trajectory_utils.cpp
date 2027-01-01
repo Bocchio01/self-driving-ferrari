@@ -359,9 +359,11 @@ namespace ferrari_control::trajectory_utils
         return (isReversing(trajectory) ? -turn : turn) / length;
     }
 
-    double integrateSpeedCommand(double command, double measured, double acceleration, double dt, double max_lead)
+    double rampSpeedCommand(double command, double target, double acceleration, double deceleration, double dt)
     {
-        return std::clamp(command + acceleration * dt, measured - max_lead, measured + max_lead);
+        const bool speeding_up = command * target >= 0.0 && std::abs(target) > std::abs(command);
+        const double limit = (speeding_up ? acceleration : deceleration) * dt;
+        return command + std::clamp(target - command, -limit, limit);
     }
 
 

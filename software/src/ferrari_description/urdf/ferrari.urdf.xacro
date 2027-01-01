@@ -85,7 +85,7 @@
     <joint name="lidar_joint" type="fixed">
         <parent link="base_link"/>
         <child link="lidar_link"/>
-        <origin xyz="${wheelbase/2} 0 ${height + floor_clearance + 0.025}" rpy="0 0 ${pi/2}"/>
+        <origin xyz="${wheelbase/2 - 0.005} 0 ${height + floor_clearance + 0.025}" rpy="0 0 ${pi/2}"/>
     </joint>
 
     <!-- IMU -->

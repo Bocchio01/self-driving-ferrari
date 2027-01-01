@@ -160,21 +160,7 @@ void MpcControllerNode::computeControlCommand()
         ackermann_msgs::msg::AckermannDriveStamped cmd_msg;
         cmd_msg.drive.acceleration = last_cmd_(0);
         cmd_msg.drive.steering_angle = last_cmd_(1);
-        const bool stop = std::all_of(x_ref.begin(), x_ref.end(), [](const Eigen::VectorXd &ref)
-                                      { return std::abs(ref(3)) < 0.01; });
-        double speed_cmd = 0.0;
-        if (!stop)
-        {
-            double previous = speed_command_.value_or(speed);
-            if (direction * previous < 0.0)
-            {
-                previous = 0.0;
-            }
-            speed_cmd = ferrari_control::trajectory_utils::integrateSpeedCommand(previous, speed, last_cmd_(0), control_period_.count(), max_speed_lead_);
-            speed_cmd = reversing ? std::clamp(speed_cmd, -max_speed_, 0.0) : std::clamp(speed_cmd, 0.0, max_speed_);
-        }
-        speed_command_ = speed_cmd;
-        cmd_msg.drive.speed = speed_cmd;
+        cmd_msg.drive.speed = speedCommand(x_ref.front()(3));
         publishCmd(cmd_msg);
     }
     else

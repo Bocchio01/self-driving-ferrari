@@ -56,7 +56,7 @@ namespace ferrari_control::trajectory_utils
     double getTargetVelocity(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose);
     geometry_msgs::msg::Point getLookaheadPoint(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose, double lookahead_distance);
 
-    double integrateSpeedCommand(double command, double measured, double acceleration, double dt, double max_lead);
+    double rampSpeedCommand(double command, double target, double acceleration, double deceleration, double dt);
 
     double velocityAhead(const ferrari_planning::msg::Trajectory &trajectory, const geometry_msgs::msg::Pose &pose, double distance);
 

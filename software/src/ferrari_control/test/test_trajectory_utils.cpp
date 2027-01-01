@@ -151,21 +151,23 @@ TEST(TrajectoryUtils, TargetVelocityIsTakenFromNearestPoint)
     EXPECT_DOUBLE_EQ(utils::getTargetVelocity(Trajectory{}, makePose(0.0, 0.0, 0.0)), 0.0);
 }
 
-TEST(SpeedCommand, BuildsUpFromStandstillUntilTheLead)
+TEST(SpeedCommand, RampsToTheTargetAtTheAccelerationLimit)
 {
     double command = 0.0;
+    command = utils::rampSpeedCommand(command, 0.5, 1.5, 1.0, 0.02);
+    EXPECT_NEAR(command, 0.03, 1e-9);
     for (int i = 0; i < 100; ++i)
     {
-        command = utils::integrateSpeedCommand(command, 0.0, 0.8, 0.02, 0.3);
+        command = utils::rampSpeedCommand(command, 0.5, 1.5, 1.0, 0.02);
     }
-    EXPECT_NEAR(command, 0.3, 1e-9);
+    EXPECT_NEAR(command, 0.5, 1e-9);
 }
 
-TEST(SpeedCommand, StaysWithinTheLeadOfTheMeasuredSpeed)
+TEST(SpeedCommand, SlowsAtTheDecelerationLimitAlsoWhenReversing)
 {
-    EXPECT_NEAR(utils::integrateSpeedCommand(0.0, 0.8, 0.0, 0.02, 0.3), 0.5, 1e-9);
-    EXPECT_NEAR(utils::integrateSpeedCommand(0.8, 0.2, 0.0, 0.02, 0.3), 0.5, 1e-9);
-    EXPECT_NEAR(utils::integrateSpeedCommand(0.5, 0.5, -1.0, 0.02, 0.3), 0.48, 1e-9);
+    EXPECT_NEAR(utils::rampSpeedCommand(0.8, 0.2, 1.5, 1.0, 0.02), 0.78, 1e-9);
+    EXPECT_NEAR(utils::rampSpeedCommand(0.3, -0.3, 1.5, 1.0, 0.02), 0.28, 1e-9);
+    EXPECT_NEAR(utils::rampSpeedCommand(-0.1, -0.5, 1.5, 1.0, 0.02), -0.13, 1e-9);
 }
 
 TEST(VelocityAhead, ReadsTheProfileFurtherAlongThePath)

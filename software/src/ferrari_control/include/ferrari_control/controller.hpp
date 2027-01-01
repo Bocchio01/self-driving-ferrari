@@ -27,6 +27,7 @@ protected:
     void publishCmd(ackermann_msgs::msg::AckermannDriveStamped msg);
     virtual void computeControlCommand() = 0;
     bool inputsFresh();
+    double speedCommand(double target);
     geometry_msgs::msg::Pose predictedPose();
 
     // Lifecycle transition hooks
@@ -58,7 +59,6 @@ protected:
     nav_msgs::msg::Odometry odom_;
 
     std::optional<double> speed_command_;
-    double max_speed_lead_ = 0.3;
     double speed_lookahead_time_ = 0.2;
 
     // Vehicle parameters

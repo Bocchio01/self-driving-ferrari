@@ -19,7 +19,6 @@ Controller::Controller(const std::string &cmd_pub_name, const std::string &node_
     wheel_thickness_ = this->declare_parameter<double>("wheel_thickness", 0.025);
 
     input_timeout_s_ = this->declare_parameter<double>("input_timeout_s", 0.5);
-    max_speed_lead_ = this->declare_parameter<double>("max_speed_lead", 0.3);
     speed_lookahead_time_ = this->declare_parameter<double>("speed_lookahead_time", 0.2);
 
     this->declare_parameter<double>("steering_delay_s", 0.0);
@@ -43,6 +42,21 @@ geometry_msgs::msg::Pose Controller::predictedPose()
     }
     steering_time_ = now;
     return ferrari_control::trajectory_utils::predictPose(odom_.pose.pose, odom_.twist.twist.linear.x, steering_estimate_, applied_steering_, wheelbase_, delay);
+}
+
+double Controller::speedCommand(double target)
+{
+    if (std::abs(target) <= 0.01)
+    {
+        speed_command_ = 0.0;
+    }
+    else
+    {
+        const double previous = speed_command_.value_or(odom_.twist.twist.linear.x);
+        const double next = ferrari_control::trajectory_utils::rampSpeedCommand(previous, target, max_longitudinal_acceleration_, max_longitudinal_deceleration_, control_period_.count());
+        speed_command_ = std::clamp(next, -max_speed_, max_speed_);
+    }
+    return *speed_command_;
 }
 
 void Controller::publishCmd(ackermann_msgs::msg::AckermannDriveStamped msg)
