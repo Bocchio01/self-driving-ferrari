@@ -46,10 +46,12 @@ namespace ferrari_planning
         double fallback_heading_weight = 2.0;
         int fallback_expansions = 3000;
         double shot_distance = 4.0;
+        double shot_always_distance = 1.0;
+        int shot_interval = 8;
         double steering_margin = 0.75;
         double xy_resolution = 0.05;
         int yaw_bins = 72;
-        int max_expansions = 20000;
+        int max_expansions = 60000;
         double heuristic_weight = 1.2;
         std::vector<double> footprint_offsets{0.0, 0.06, 0.12, 0.18, 0.24};
         BodyShape body;

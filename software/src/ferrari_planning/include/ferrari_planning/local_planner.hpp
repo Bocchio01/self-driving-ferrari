@@ -54,6 +54,7 @@ private:
     double stop_margin_m_ = 0.2;
     double scan_memory_s_ = 0.6;
     double scan_timeout_s_ = 0.5;
+    double tf_tolerance_s_ = 0.2;
     double lookahead_distance_;
     double point_spacing_;
 };

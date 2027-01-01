@@ -87,6 +87,7 @@ public:
         params_.switch_penalty = this->declare_parameter<double>("switch_penalty", params_.switch_penalty);
         this->declare_parameter<bool>("allow_reverse", true);
         replan_confirm_s_ = this->declare_parameter<double>("replan_confirm_s", 1.0);
+        stuck_replan_s_ = this->declare_parameter<double>("stuck_replan_s", 3.0);
         reroute_length_ratio_ = this->declare_parameter<double>("reroute_length_ratio", 0.7);
         const double period = this->declare_parameter<double>("check_period_s", 0.5);
         periodic_replan_s_ = this->declare_parameter<double>("periodic_replan_s", 10.0);
@@ -127,6 +128,7 @@ private:
         failures_ = 0;
         path_.clear();
         blocked_since_.reset();
+        still_since_ = this->now();
         RCLCPP_DEBUG(get_logger(), "New goal (%.2f, %.2f) in %s", goal_->x, goal_->y, map_frame_.c_str());
         plan();
     }
@@ -170,10 +172,21 @@ private:
     {
         none,
         periodic,
+        stuck,
         required
     };
 
-    Replan replanNeeded(const PlannerPose &start)
+    bool stoppedFor(const PlannerPose &pose)
+    {
+        if (std::hypot(pose.x - still_pose_.x, pose.y - still_pose_.y) > 0.05 || std::abs(std::remainder(pose.yaw - still_pose_.yaw, 2.0 * M_PI)) > 0.1)
+        {
+            still_pose_ = pose;
+            still_since_ = this->now();
+        }
+        return (this->now() - still_since_).seconds() >= stuck_replan_s_;
+    }
+
+    Replan replanNeeded(const PlannerPose &start, bool stopped)
     {
         if (path_.empty())
         {
@@ -200,6 +213,11 @@ private:
             return (this->now() - *blocked_since_).seconds() >= replan_confirm_s_ ? Replan::required : Replan::none;
         }
         blocked_since_.reset();
+
+        if (stopped)
+        {
+            return Replan::stuck;
+        }
 
         const bool due = !manoeuvring_ && (this->now() - last_plan_time_).seconds() >= periodic_replan_s_;
         return due ? Replan::periodic : Replan::none;
@@ -244,7 +262,9 @@ private:
             const bool yaw_reached = !params_.use_goal_yaw || std::abs(std::remainder(start.yaw - pose.yaw, 2.0 * M_PI)) <= params_.goal_yaw_tolerance;
             return std::hypot(start.x - pose.x, start.y - pose.y) <= params_.goal_tolerance && yaw_reached;
         };
-        if (reached(target_) || (approximate_ && !path_.empty() && reached(path_.back())))
+        const bool stopped = stoppedFor(start);
+        const bool drove = !path_.empty() && std::hypot(start.x - path_.front().x, start.y - path_.front().y) > 0.05;
+        if (reached(target_) || (!path_.empty() && (approximate_ || (stopped && drove)) && reached(path_.back())))
         {
             RCLCPP_DEBUG(get_logger(), "Goal reached");
             goal_.reset();
@@ -252,7 +272,7 @@ private:
             return;
         }
 
-        const Replan replan = replanNeeded(start);
+        const Replan replan = replanNeeded(start, stopped);
         if (replan == Replan::none)
         {
             return;
@@ -266,6 +286,11 @@ private:
 
         last_plan_time_ = this->now();
         blocked_since_.reset();
+        still_since_ = this->now();
+        if (replan == Replan::stuck && !result.success)
+        {
+            return;
+        }
         if (replan == Replan::periodic && (!result.success || lengthFrom(result.path, 0) > reroute_length_ratio_ * lengthFrom(path_, nearestIndex(start))))
         {
             return;
@@ -303,6 +328,9 @@ private:
     std::optional<rclcpp::Time> blocked_since_;
     double replan_confirm_s_ = 1.0;
     double reroute_length_ratio_ = 0.7;
+    double stuck_replan_s_ = 3.0;
+    PlannerPose still_pose_;
+    rclcpp::Time still_since_{0, 0, RCL_ROS_TIME};
     double crop_margin_ = 5.0;
     int max_failures_ = 3;
     int failures_ = 0;

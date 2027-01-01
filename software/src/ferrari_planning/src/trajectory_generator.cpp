@@ -23,8 +23,8 @@ TrajectoryGeneratorNode::TrajectoryGeneratorNode(const rclcpp::NodeOptions &opti
     this->max_longitudinal_acceleration_ = this->declare_parameter("max_longitudinal_acceleration", 1.5);  // m/s^2 (throttle)
     this->max_longitudinal_deceleration_ = this->declare_parameter("max_longitudinal_deceleration", 1.0);  // m/s^2 (brakes)
 
-    this->min_speed_ = this->declare_parameter("min_speed", 0.35);
-    this->slow_clearance_ = this->declare_parameter("slow_clearance", 0.10);
+    this->min_speed_ = this->declare_parameter("min_speed", 0.15);
+    this->slow_clearance_ = this->declare_parameter("slow_clearance", 0.20);
 
     clearance_sub_ = this->create_subscription<std_msgs::msg::Float32>("clearance", 10, [this](const std_msgs::msg::Float32::SharedPtr msg)
                                                                        { clearance_ = msg->data; });

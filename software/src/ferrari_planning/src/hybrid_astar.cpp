@@ -430,7 +430,8 @@ namespace ferrari_planning
                 fallback_node = index;
             }
 
-            if (params.use_goal_yaw && to_goal <= params.shot_distance)
+            const bool shot_due = to_goal <= params.shot_always_distance || result.expansions % params.shot_interval == 1;
+            if (params.use_goal_yaw && to_goal <= params.shot_distance && shot_due)
             {
                 if (params.allow_reverse)
                 {

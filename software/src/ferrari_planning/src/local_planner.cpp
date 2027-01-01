@@ -31,6 +31,7 @@ LocalPlannerNode::LocalPlannerNode(const rclcpp::NodeOptions &options)
     this->stop_margin_m_ = this->declare_parameter<double>("stop_margin_m", stop_margin_m_);
     this->scan_memory_s_ = this->declare_parameter<double>("scan_memory_s", scan_memory_s_);
     this->scan_timeout_s_ = this->declare_parameter<double>("scan_timeout_s", scan_timeout_s_);
+    this->tf_tolerance_s_ = this->declare_parameter<double>("tf_tolerance_s", tf_tolerance_s_);
 
     tf_buffer_ = std::make_unique<tf2_ros::Buffer>(this->get_clock());
     tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_);
@@ -68,16 +69,28 @@ void LocalPlannerNode::odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg
 
 void LocalPlannerNode::scanCallback(const sensor_msgs::msg::LaserScan::SharedPtr msg)
 {
+    const rclcpp::Time mid_sweep = rclcpp::Time(msg->header.stamp) + rclcpp::Duration::from_seconds(0.5 * msg->scan_time);
     geometry_msgs::msg::TransformStamped t;
     try
     {
-        const rclcpp::Time mid_sweep = rclcpp::Time(msg->header.stamp) + rclcpp::Duration::from_seconds(0.5 * msg->scan_time);
         t = tf_buffer_->lookupTransform(odom_frame_, msg->header.frame_id, mid_sweep, rclcpp::Duration::from_seconds(0.05));
     }
-    catch (const tf2::TransformException &e)
+    catch (const tf2::TransformException &late)
     {
-        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Cannot place the scan in %s: %s", odom_frame_.c_str(), e.what());
-        return;
+        try
+        {
+            t = tf_buffer_->lookupTransform(odom_frame_, msg->header.frame_id, tf2::TimePointZero);
+        }
+        catch (const tf2::TransformException &e)
+        {
+            RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Cannot place the scan in %s: %s", odom_frame_.c_str(), e.what());
+            return;
+        }
+        if (std::abs((mid_sweep - rclcpp::Time(t.header.stamp)).seconds()) > tf_tolerance_s_)
+        {
+            RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Cannot place the scan in %s: %s", odom_frame_.c_str(), late.what());
+            return;
+        }
     }
 
     const double yaw = tf2::getYaw(t.transform.rotation);
