@@ -13,7 +13,7 @@ from utils import include_package_launches  # noqa: E402
 PACKAGES = [
     "ferrari_control",
     "ferrari_dashboard",
-    "ferrari_description",
+    # "ferrari_description",
 ]
 
 
