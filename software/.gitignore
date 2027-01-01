@@ -1,5 +1,6 @@
 rosbag/*
 !rosbag/README.md
+!rosbag/record_bag.sh
 
 # ROS2
 COLCON_IGNORE
