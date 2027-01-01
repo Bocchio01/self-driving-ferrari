@@ -50,6 +50,8 @@ namespace ferrari_planning
         int expansions = 0;
     };
 
+    CostGrid withMargin(const CostGrid &grid, double margin, const std::vector<PlannerPose> &keep, const HybridAStarParams &params);
+
     std::optional<PlannerPose> nearestFreePose(const CostGrid &grid, const PlannerPose &goal, const PlannerPose &start, const HybridAStarParams &params);
 
     PlanResult planHybridAStar(const CostGrid &grid, const PlannerPose &start, const PlannerPose &goal, const HybridAStarParams &params);

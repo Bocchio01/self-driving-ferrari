@@ -5,7 +5,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <unordered_map>
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
@@ -89,9 +88,7 @@ public:
         relaxed_goal_tolerance_ = this->declare_parameter<double>("relaxed_goal_tolerance", 0.3);
         relaxed_goal_yaw_tolerance_ = this->declare_parameter<double>("relaxed_goal_yaw_tolerance", M_PI / 6.0);
         this->declare_parameter<bool>("allow_reverse", true);
-        odom_frame_ = this->declare_parameter<std::string>("odom_frame", "odom");
-        scan_timeout_s_ = this->declare_parameter<double>("costmap_timeout_s", 0.5);
-        obstacle_memory_s_ = this->declare_parameter<double>("obstacle_memory_s", 8.0);
+        planning_margin_ = this->declare_parameter<double>("planning_margin", 0.075);
         replan_confirm_s_ = this->declare_parameter<double>("replan_confirm_s", 1.0);
         reroute_length_ratio_ = this->declare_parameter<double>("reroute_length_ratio", 0.7);
         const double period = this->declare_parameter<double>("check_period_s", 0.5);
@@ -104,10 +101,6 @@ public:
         path_pub_ = this->create_publisher<nav_msgs::msg::Path>("global_path", rclcpp::QoS(1).transient_local());
         costmap_sub_ = this->create_subscription<nav_msgs::msg::OccupancyGrid>("global_costmap", rclcpp::QoS(1).transient_local(), [this](const nav_msgs::msg::OccupancyGrid::SharedPtr msg)
                                                                               { costmap_ = toCostGrid(*msg); });
-        scan_sub_ = this->create_subscription<nav_msgs::msg::OccupancyGrid>("local_costmap", 1, [this](const nav_msgs::msg::OccupancyGrid::SharedPtr msg)
-                                                                          {
-                                                                              scan_ = toCostGrid(*msg);
-                                                                              scan_time_ = this->now(); });
         goal_sub_ = this->create_subscription<geometry_msgs::msg::PoseStamped>("goal_pose", 1, std::bind(&GlobalPlannerNode::goalCallback, this, std::placeholders::_1));
         timer_ = this->create_wall_timer(std::chrono::duration<double>(period), std::bind(&GlobalPlannerNode::plan, this));
     }
@@ -136,7 +129,6 @@ private:
         relaxed_ = false;
         failures_ = 0;
         path_.clear();
-        remembered_.clear();
         blocked_since_.reset();
         RCLCPP_DEBUG(get_logger(), "New goal (%.2f, %.2f) in %s", goal_->x, goal_->y, map_frame_.c_str());
         plan();
@@ -172,86 +164,6 @@ private:
         return relaxed;
     }
 
-    bool addScanObstacles(CostGrid &grid)
-    {
-        if (!scan_.valid() || (this->now() - scan_time_).seconds() >= scan_timeout_s_)
-        {
-            return false;
-        }
-
-        geometry_msgs::msg::TransformStamped t;
-        try
-        {
-            t = tf_buffer_->lookupTransform(map_frame_, odom_frame_, tf2::TimePointZero);
-        }
-        catch (const tf2::TransformException &)
-        {
-            return false;
-        }
-
-        const double yaw = yawOf(t.transform.rotation);
-        const double c = std::cos(yaw), s = std::sin(yaw);
-        const double tx = t.transform.translation.x, ty = t.transform.translation.y;
-
-        const double half_x = 0.5 * scan_.width * scan_.resolution, half_y = 0.5 * scan_.height * scan_.resolution;
-        const double center_x = scan_.origin_x + half_x, center_y = scan_.origin_y + half_y;
-        const double map_x = tx + c * center_x - s * center_y, map_y = ty + s * center_x + c * center_y;
-        const double reach = std::hypot(half_x, half_y);
-
-        const int x0 = std::max(0, static_cast<int>(std::floor((map_x - reach - grid.origin_x) / grid.resolution)));
-        const int y0 = std::max(0, static_cast<int>(std::floor((map_y - reach - grid.origin_y) / grid.resolution)));
-        const int x1 = std::min(grid.width, static_cast<int>(std::ceil((map_x + reach - grid.origin_x) / grid.resolution)));
-        const int y1 = std::min(grid.height, static_cast<int>(std::ceil((map_y + reach - grid.origin_y) / grid.resolution)));
-
-        for (int y = y0; y < y1; ++y)
-        {
-            for (int x = x0; x < x1; ++x)
-            {
-                const double dx = grid.origin_x + (x + 0.5) * grid.resolution - tx;
-                const double dy = grid.origin_y + (y + 0.5) * grid.resolution - ty;
-                const int cost = scan_.cost(c * dx + s * dy, -s * dx + c * dy);
-                auto &cell = grid.data[static_cast<size_t>(y) * grid.width + x];
-                cell = static_cast<int8_t>(std::max<int>(cell, cost));
-                if (cost >= params_.lethal_threshold)
-                {
-                    remembered_[cellKey(grid, x, y)] = this->now();
-                }
-            }
-        }
-        return true;
-    }
-
-    static long long cellKey(const CostGrid &grid, int x, int y)
-    {
-        const long long wx = std::llround(grid.origin_x / grid.resolution) + x;
-        const long long wy = std::llround(grid.origin_y / grid.resolution) + y;
-        return (wx << 32) ^ (wy & 0xffffffffLL);
-    }
-
-    bool addRememberedObstacles(CostGrid &grid)
-    {
-        const rclcpp::Time now = this->now();
-        const long long x0 = std::llround(grid.origin_x / grid.resolution);
-        const long long y0 = std::llround(grid.origin_y / grid.resolution);
-        for (auto it = remembered_.begin(); it != remembered_.end();)
-        {
-            if ((now - it->second).seconds() > obstacle_memory_s_)
-            {
-                it = remembered_.erase(it);
-                continue;
-            }
-            const long long x = (it->first >> 32) - x0;
-            const long long y = static_cast<int32_t>(it->first & 0xffffffffLL) - y0;
-            if (x >= 0 && y >= 0 && x < grid.width && y < grid.height)
-            {
-                auto &cell = grid.data[static_cast<size_t>(y) * grid.width + x];
-                cell = static_cast<int8_t>(std::max<int>(cell, std::ceil(params_.lethal_threshold)));
-            }
-            ++it;
-        }
-        return !remembered_.empty();
-    }
-
     size_t nearestIndex(const PlannerPose &pose) const
     {
         const auto closer = [&](const PlannerPose &a, const PlannerPose &b)
@@ -283,7 +195,7 @@ private:
         required
     };
 
-    Replan replanNeeded(const CostGrid &grid, const PlannerPose &start)
+    Replan replanNeeded(const PlannerPose &start)
     {
         if (path_.empty())
         {
@@ -296,11 +208,11 @@ private:
             return Replan::required;
         }
 
-        const bool start_collides = collides(grid, start);
+        const bool start_collides = collides(costmap_, start);
         const bool blocked = std::any_of(path_.begin() + nearestIndex(start), path_.end(), [&](const PlannerPose &p)
                                          {
                                              const bool escaping = start_collides && std::hypot(p.x - start.x, p.y - start.y) < params_.start_clearance_radius;
-                                             return !escaping && collides(grid, p); });
+                                             return !escaping && collides(costmap_, p); });
         if (blocked)
         {
             if (!blocked_since_)
@@ -315,10 +227,10 @@ private:
         return due ? Replan::periodic : Replan::none;
     }
 
-    PlanResult search(const CostGrid &grid, const PlannerPose &start)
+    PlanResult search(const PlannerPose &start)
     {
         const double margin = crop_margin_;
-        const CostGrid local = crop(grid, std::min(start.x, goal_->x) - margin, std::min(start.y, goal_->y) - margin, std::max(start.x, goal_->x) + margin, std::max(start.y, goal_->y) + margin);
+        const CostGrid local = crop(costmap_, std::min(start.x, goal_->x) - margin, std::min(start.y, goal_->y) - margin, std::max(start.x, goal_->x) + margin, std::max(start.y, goal_->y) + margin);
 
         target_ = nearestFreePose(local, *goal_, start, params_).value_or(*goal_);
         const double shift = std::hypot(target_.x - goal_->x, target_.y - goal_->y);
@@ -327,14 +239,20 @@ private:
             shift_reported_ = true;
             RCLCPP_WARN(get_logger(), "Goal too close to an obstacle: stopping %.0f cm from it", 100.0 * shift);
         }
+        const CostGrid wide = withMargin(local, planning_margin_, {start, target_}, params_);
+        const auto planWithin = [&](const HybridAStarParams &params)
+        {
+            const PlanResult spaced = planHybridAStar(wide, start, target_, params);
+            return spaced.success ? spaced : planHybridAStar(local, start, target_, params);
+        };
         PlanResult result;
         if (!relaxed_)
         {
-            result = planHybridAStar(local, start, target_, params_);
+            result = planWithin(params_);
         }
         if (!result.success)
         {
-            result = planHybridAStar(local, start, target_, relaxedParams(shift));
+            result = planWithin(relaxedParams(shift));
             if (result.success && !relaxed_)
             {
                 relaxed_ = true;
@@ -377,10 +295,7 @@ private:
             return;
         }
 
-        CostGrid live = costmap_;
-        const bool scanned = addScanObstacles(live);
-        const bool remembered = addRememberedObstacles(live);
-        const Replan replan = replanNeeded(live, start);
+        const Replan replan = replanNeeded(start);
         if (replan == Replan::none)
         {
             return;
@@ -389,11 +304,7 @@ private:
         params_.allow_reverse = this->get_parameter("allow_reverse").as_bool();
 
         const auto t0 = std::chrono::steady_clock::now();
-        PlanResult result = search(live, start);
-        if (!result.success && (scanned || remembered))
-        {
-            result = search(costmap_, start);
-        }
+        PlanResult result = search(start);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
         last_plan_time_ = this->now();
@@ -425,16 +336,11 @@ private:
         }
     }
 
-    std::string map_frame_, base_frame_, odom_frame_;
-    CostGrid scan_;
-    rclcpp::Time scan_time_{0, 0, RCL_ROS_TIME};
-    double scan_timeout_s_ = 0.5;
-    std::unordered_map<long long, rclcpp::Time> remembered_;
+    std::string map_frame_, base_frame_;
     std::optional<rclcpp::Time> blocked_since_;
-    double obstacle_memory_s_ = 8.0;
+    double planning_margin_ = 0.075;
     double replan_confirm_s_ = 1.0;
     double reroute_length_ratio_ = 0.7;
-    rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr scan_sub_;
     double crop_margin_ = 5.0;
     int max_failures_ = 3;
     int failures_ = 0;

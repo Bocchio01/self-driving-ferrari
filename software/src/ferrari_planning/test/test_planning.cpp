@@ -487,3 +487,26 @@ TEST(HybridAStarReverse, DoesNotDriveThroughAnObstacleJustAheadOfTheStart)
     ASSERT_TRUE(result.success);
     EXPECT_FALSE(collides(grid, result.path));
 }
+
+TEST(PlanningMargin, WidensObstaclesAwayFromTheKeptPoses)
+{
+    const CostGrid grid = makeGrid(6.0, 4.0, {{3.0, 0.0, 3.2, 1.6}}, 0.0, 0.0, 0.10);
+    const HybridAStarParams params;
+    ASSERT_LT(grid.cost(2.875, 0.525), 99);
+
+    EXPECT_GE(withMargin(grid, 0.05, {}, params).cost(2.875, 0.525), 99);
+    EXPECT_EQ(withMargin(grid, 0.05, {{1.0, 2.0, 0.0}}, params).data, withMargin(grid, 0.05, {}, params).data);
+}
+
+TEST(PlanningMargin, DropsTheMarginAroundAStartThatIsAlreadyInsideIt)
+{
+    const CostGrid grid = makeGrid(6.0, 4.0, {{3.0, 0.0, 3.2, 1.6}}, 0.0, 0.0, 0.10);
+    const HybridAStarParams params;
+    const PlannerPose beside{2.875, 0.525, -M_PI / 2.0};
+    ASSERT_FALSE(collides(grid, {beside}));
+
+    const CostGrid wide = withMargin(grid, 0.05, {beside}, params);
+
+    EXPECT_FALSE(collides(wide, {beside}));
+    EXPECT_GE(wide.cost(2.875, 1.575), 99);
+}

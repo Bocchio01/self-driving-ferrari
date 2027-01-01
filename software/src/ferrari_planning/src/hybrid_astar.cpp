@@ -188,6 +188,57 @@ namespace ferrari_planning
         }
     }
 
+    CostGrid withMargin(const CostGrid &grid, double margin, const std::vector<PlannerPose> &keep, const HybridAStarParams &params)
+    {
+        CostGrid wide = grid;
+        const int reach = static_cast<int>(std::floor(margin / grid.resolution + 1.0e-6));
+        const auto lethal = static_cast<int8_t>(std::ceil(params.lethal_threshold));
+        for (int y = 0; y < grid.height; ++y)
+        {
+            for (int x = 0; x < grid.width; ++x)
+            {
+                if (grid.data[static_cast<size_t>(y) * grid.width + x] < params.lethal_threshold)
+                {
+                    continue;
+                }
+                for (int dy = -reach; dy <= reach; ++dy)
+                {
+                    for (int dx = -reach; dx <= reach; ++dx)
+                    {
+                        const int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= grid.width || ny >= grid.height || std::hypot(dx, dy) * grid.resolution > margin + 1.0e-6)
+                        {
+                            continue;
+                        }
+                        auto &cell = wide.data[static_cast<size_t>(ny) * grid.width + nx];
+                        cell = std::max(cell, lethal);
+                    }
+                }
+            }
+        }
+
+        for (const auto &pose : keep)
+        {
+            if (!footprintCollides(wide, pose, params))
+            {
+                continue;
+            }
+            for (int y = 0; y < grid.height; ++y)
+            {
+                for (int x = 0; x < grid.width; ++x)
+                {
+                    const double wx = grid.origin_x + (x + 0.5) * grid.resolution, wy = grid.origin_y + (y + 0.5) * grid.resolution;
+                    if (std::hypot(wx - pose.x, wy - pose.y) <= params.start_clearance_radius)
+                    {
+                        const size_t index = static_cast<size_t>(y) * grid.width + x;
+                        wide.data[index] = grid.data[index];
+                    }
+                }
+            }
+        }
+        return wide;
+    }
+
     std::optional<PlannerPose> nearestFreePose(const CostGrid &grid, const PlannerPose &goal, const PlannerPose &start, const HybridAStarParams &params)
     {
         if (!grid.valid())
