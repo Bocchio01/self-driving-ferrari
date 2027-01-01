@@ -5,7 +5,7 @@
 
 #include <random>
 
-#include "ferrari_planning/avoidance.hpp"
+#include "ferrari_planning/clearance.hpp"
 #include "ferrari_planning/dubins.hpp"
 #include "ferrari_planning/hybrid_astar.hpp"
 #include "ferrari_planning/path_direction.hpp"
@@ -136,89 +136,6 @@ TEST(HybridAStar, FailsForGoalsInsideObstaclesAndEnclosedGoals)
     EXPECT_FALSE(planHybridAStar(enclosed, {1.0, 1.0, 0.0}, {7.5, 5.0, 0.0}, HybridAStarParams()).success);
 }
 
-namespace
-{
-    std::vector<PlannerPose> straightBase(double length, double spacing = 0.05)
-    {
-        std::vector<PlannerPose> base;
-        for (double x = 0.0; x <= length + 1e-9; x += spacing)
-        {
-            base.push_back({x, 0.0, 0.0});
-        }
-        return base;
-    }
-
-    CostGrid centeredGrid(const std::vector<Box> &boxes)
-    {
-        return makeGrid(12.0, 6.0, boxes, -1.0, -3.0, 0.12);
-    }
-}
-
-TEST(Avoidance, KeepsTheBasePathWhenFree)
-{
-    const auto result = planAvoidance(straightBase(5.0), centeredGrid({}), AvoidanceParams(), 0.0, 0.0);
-
-    ASSERT_TRUE(result.feasible);
-    EXPECT_DOUBLE_EQ(result.offset, 0.0);
-    EXPECT_NEAR(result.path[40].y, 0.0, 1e-9);
-}
-
-TEST(Avoidance, SwervesAroundAnObstacleOnThePath)
-{
-    const CostGrid grid = centeredGrid({{2.4, -0.15, 2.8, 0.15}});
-    const auto result = planAvoidance(straightBase(5.0), grid, AvoidanceParams(), 0.0, 0.0);
-
-    ASSERT_TRUE(result.feasible);
-    EXPECT_GE(std::abs(result.offset), 0.3);
-    EXPECT_FALSE(collides(grid, result.path));
-    EXPECT_NEAR(result.path.front().y, 0.0, 1e-6);
-    EXPECT_NEAR(result.path.back().y, 0.0, 1e-6);
-    EXPECT_LT(maxCurvature(result.path), 1.0 / 0.6);
-}
-
-TEST(Avoidance, KeepsTheSideChosenBefore)
-{
-    const CostGrid grid = centeredGrid({{2.4, -0.15, 2.8, 0.15}});
-    AvoidanceParams params;
-    const auto left = planAvoidance(straightBase(5.0), grid, params, 0.0, 0.4);
-    const auto right = planAvoidance(straightBase(5.0), grid, params, 0.0, -0.4);
-
-    ASSERT_TRUE(left.feasible);
-    ASSERT_TRUE(right.feasible);
-    EXPECT_GT(left.offset, 0.0);
-    EXPECT_LT(right.offset, 0.0);
-}
-
-TEST(Avoidance, ReportsInfeasibleWhenTheCorridorIsBlocked)
-{
-    const CostGrid grid = centeredGrid({{2.4, -2.9, 2.8, 2.9}});
-    const auto result = planAvoidance(straightBase(5.0), grid, AvoidanceParams(), 0.0, 0.0);
-
-    EXPECT_FALSE(result.feasible);
-    EXPECT_TRUE(result.path.empty());
-}
-
-TEST(Avoidance, BlendsFromTheCurrentLateralOffset)
-{
-    const auto result = planAvoidance(straightBase(5.0), centeredGrid({}), AvoidanceParams(), 0.3, 0.0);
-
-    ASSERT_TRUE(result.feasible);
-    EXPECT_NEAR(result.path.front().y, 0.3, 1e-6);
-    EXPECT_NEAR(result.path[60].y, 0.0, 0.02);
-}
-
-TEST(Avoidance, FindsTheFirstCollidingPoseOnAPath)
-{
-    const CostGrid grid = centeredGrid({{2.4, -0.15, 2.8, 0.15}});
-    const auto base = straightBase(5.0);
-
-    const size_t index = firstCollisionIndex(base, grid, AvoidanceParams());
-
-    ASSERT_LT(index, base.size());
-    EXPECT_NEAR(base[index].x, 2.4 - 0.12 - AvoidanceParams().footprint_offsets.back(), 0.1);
-    EXPECT_EQ(firstCollisionIndex(base, centeredGrid({}), AvoidanceParams()), base.size());
-}
-
 TEST(Dubins, ReachesRandomGoalPosesExactlyWithMinimalRadius)
 {
     std::mt19937 rng(4);
@@ -264,12 +181,6 @@ TEST(HybridAStar, ArrivesWithTheRequestedHeading)
         EXPECT_FALSE(collides(grid, result.path));
         EXPECT_LT(maxCurvature(result.path), 1.0 / 0.6 + 0.4);
     }
-}
-
-TEST(Avoidance, MaxPathCostIsZeroInFreeSpaceAndLethalOnObstacles)
-{
-    EXPECT_EQ(maxPathCost(straightBase(5.0), centeredGrid({}), AvoidanceParams()), 0);
-    EXPECT_GE(maxPathCost(straightBase(5.0), centeredGrid({{2.4, -0.15, 2.8, 0.15}}), AvoidanceParams()), 99);
 }
 
 namespace
@@ -367,9 +278,9 @@ TEST(HybridAStarReverse, ManoeuvresWhereForwardOnlyCannot)
         }
     }
     const PlannerPose start{2.0, 0.85, 0.0}, goal{2.0, 0.85, M_PI};
-    EXPECT_FALSE(planHybridAStar(walled, start, goal, HybridAStarParams{}).success);
+    EXPECT_FALSE(planHybridAStar(walled, start, goal, HybridAStarParams{}).exact);
     const auto result = planHybridAStar(walled, start, goal, reverseParams());
-    ASSERT_TRUE(result.success);
+    ASSERT_TRUE(result.exact);
     EXPECT_GT(reverseLength(result.path), 0.1);
     EXPECT_GT(segmentEnds(result.path).size(), 1u);
     EXPECT_FALSE(collides(walled, result.path));
@@ -383,23 +294,6 @@ TEST(HybridAStarReverse, StaysForwardWhenForwardIsBest)
     const auto result = planHybridAStar(grid, start, goal, reverseParams());
     ASSERT_TRUE(result.success);
     EXPECT_LT(reverseLength(result.path), 0.01);
-}
-
-TEST(Avoidance, KeepsTheHeadingWhenSwervingInReverse)
-{
-    const CostGrid grid = makeGrid(6.0, 3.0, {{2.0, 1.4, 2.2, 1.6}}, 0.0, 0.0, 0.1);
-    std::vector<PlannerPose> base;
-    for (int i = 0; i <= 30; ++i)
-    {
-        base.push_back({3.5 - 0.1 * i, 1.5, 0.0});
-    }
-    const auto result = planAvoidance(base, grid, AvoidanceParams{}, 0.0, 0.0);
-    ASSERT_TRUE(result.feasible);
-    EXPECT_NE(result.offset, 0.0);
-    for (const auto &pose : result.path)
-    {
-        EXPECT_LT(std::abs(pose.yaw), 1.2);
-    }
 }
 
 TEST(HybridAStar, AimsAtTheNearestFreePoseWhenTheGoalTouchesAWall)
@@ -445,34 +339,6 @@ TEST(HybridAStar, DoesNotMoveTheGoalBehindAWall)
     EXPECT_LT(target->x, 4.0);
 }
 
-TEST(HybridAStar, LeavesAStartInsideTheMarginOfAnObstacle)
-{
-    const CostGrid grid = makeGrid(8.0, 4.0, {{0.0, 0.0, 8.0, 0.5}}, 0.0, 0.0, 0.10);
-
-    const auto result = planHybridAStar(grid, {2.0, 0.57, 0.2}, {5.0, 2.0, 0.0}, reverseParams());
-
-    EXPECT_TRUE(result.success);
-}
-
-TEST(Avoidance, ToleratesACollisionOnlyWhenThePathLeavesIt)
-{
-    const CostGrid grid = centeredGrid({{-0.6, -0.5, -0.05, 0.5}});
-    const auto leaving = straightBase(2.0);
-    EXPECT_EQ(firstCollisionIndex(leaving, grid, AvoidanceParams()), leaving.size());
-
-    const CostGrid wall = centeredGrid({{0.3, -0.5, 1.5, 0.5}});
-    EXPECT_EQ(firstCollisionIndex(leaving, wall, AvoidanceParams()), 0u);
-}
-
-TEST(Avoidance, RejectsASwerveTheCarCannotSteer)
-{
-    const CostGrid grid = centeredGrid({{0.72, -0.02, 0.76, 0.02}});
-    AvoidanceParams unlimited;
-    unlimited.max_curvature = 1e9;
-    EXPECT_TRUE(planAvoidance(straightBase(0.4, 0.1), grid, unlimited, 0.0, 0.0).feasible);
-    EXPECT_FALSE(planAvoidance(straightBase(0.4, 0.1), grid, AvoidanceParams(), 0.0, 0.0).feasible);
-}
-
 TEST(HybridAStarReverse, DoesNotDriveThroughAnObstacleJustAheadOfTheStart)
 {
     const CostGrid grid = makeGrid(6.0, 4.0, {{1.56, 1.99, 1.57, 2.01}}, 0.0, 0.0, 0.05);
@@ -488,25 +354,145 @@ TEST(HybridAStarReverse, DoesNotDriveThroughAnObstacleJustAheadOfTheStart)
     EXPECT_FALSE(collides(grid, result.path));
 }
 
-TEST(PlanningMargin, WidensObstaclesAwayFromTheKeptPoses)
+namespace
 {
-    const CostGrid grid = makeGrid(6.0, 4.0, {{3.0, 0.0, 3.2, 1.6}}, 0.0, 0.0, 0.10);
-    const HybridAStarParams params;
-    ASSERT_LT(grid.cost(2.875, 0.525), 99);
+    CostGrid costmapOf(double size_x, double size_y, const std::vector<Box> &boxes, double origin_x, double origin_y)
+    {
+        CostGrid grid = makeGrid(size_x, size_y, {}, origin_x, origin_y);
+        for (int iy = 0; iy < grid.height; ++iy)
+        {
+            for (int ix = 0; ix < grid.width; ++ix)
+            {
+                const double x = origin_x + (ix + 0.5) * grid.resolution, y = origin_y + (iy + 0.5) * grid.resolution;
+                double d = 1.0e9;
+                for (const auto &b : boxes)
+                {
+                    d = std::min(d, std::hypot(std::max({b.x0 - x, 0.0, x - b.x1}), std::max({b.y0 - y, 0.0, y - b.y1})));
+                }
+                const double closeness = (0.20 - d) / 0.115;
+                grid.data[static_cast<size_t>(iy) * grid.width + ix] = d <= 0.0 ? 100 : d <= 0.086 ? 99 : d < 0.20 ? static_cast<int8_t>(std::lround(98.0 * closeness * closeness)) : 0;
+            }
+        }
+        return grid;
+    }
 
-    EXPECT_GE(withMargin(grid, 0.05, {}, params).cost(2.875, 0.525), 99);
-    EXPECT_EQ(withMargin(grid, 0.05, {{1.0, 2.0, 0.0}}, params).data, withMargin(grid, 0.05, {}, params).data);
+    std::vector<PlannerPose> straightPath(double from, double to, double y = 0.0, double drift = 0.0)
+    {
+        std::vector<PlannerPose> path;
+        for (int i = 0; from + 0.1 * i <= to + 1.0e-9; ++i)
+        {
+            path.push_back({from + 0.1 * i, y + drift * 0.1 * i, 0.0});
+        }
+        return path;
+    }
+
+    std::vector<Point> wall(double x0, double y0, double x1, double y1)
+    {
+        std::vector<Point> points;
+        const int count = static_cast<int>(std::ceil(std::hypot(x1 - x0, y1 - y0) / 0.01));
+        for (int i = 0; i <= count; ++i)
+        {
+            points.push_back({x0 + (x1 - x0) * i / count, y0 + (y1 - y0) * i / count});
+        }
+        return points;
+    }
 }
 
-TEST(PlanningMargin, DropsTheMarginAroundAStartThatIsAlreadyInsideIt)
+TEST(Clearance, MeasuresFromTheBody)
 {
-    const CostGrid grid = makeGrid(6.0, 4.0, {{3.0, 0.0, 3.2, 1.6}}, 0.0, 0.0, 0.10);
-    const HybridAStarParams params;
-    const PlannerPose beside{2.875, 0.525, -M_PI / 2.0};
-    ASSERT_FALSE(collides(grid, {beside}));
+    const BodyShape body;
 
-    const CostGrid wide = withMargin(grid, 0.05, {beside}, params);
-
-    EXPECT_FALSE(collides(wide, {beside}));
-    EXPECT_GE(wide.cost(2.875, 1.575), 99);
+    EXPECT_NEAR(bodyGap({0.0, 0.0, 0.0}, {{0.407, 0.0}}, body), 0.1, 1.0e-9);
+    EXPECT_NEAR(bodyGap({0.0, 0.0, 0.0}, {{0.0, 0.135}}, body), 0.05, 1.0e-9);
+    EXPECT_EQ(pointsInside({0.0, 0.0, 0.0}, {{0.1, 0.0}, {0.5, 0.0}}, body), 1);
 }
+
+TEST(Clearance, StopsBeforeAnObstacle)
+{
+    const BodyShape body;
+    const auto path = straightPath(0.0, 2.0);
+
+    const size_t count = clearPrefix(path, path.front(), wall(1.0, -0.5, 1.0, 0.5), body, 0.02);
+
+    ASSERT_GT(count, 0u);
+    ASSERT_LT(count, path.size());
+    const double bumper = path[count - 1].x + body.front;
+    EXPECT_LE(bumper, 1.0 - 0.017);
+    EXPECT_GT(bumper, 1.0 - 0.017 - 0.1 - 1.0e-9);
+}
+
+TEST(Clearance, KeepsTheMarginWhenEnteringANarrowPassage)
+{
+    const BodyShape body;
+    const auto path = straightPath(0.0, 2.0);
+    auto passage = wall(1.0, 0.115, 2.0, 0.115);
+    const auto other = wall(1.0, -0.115, 2.0, -0.115);
+    passage.insert(passage.end(), other.begin(), other.end());
+    EXPECT_EQ(clearPrefix(path, path.front(), passage, body, 0.02), path.size());
+
+    auto narrow = wall(1.0, 0.095, 2.0, 0.095);
+    const auto lower = wall(1.0, -0.095, 2.0, -0.095);
+    narrow.insert(narrow.end(), lower.begin(), lower.end());
+    EXPECT_LT(clearPrefix(path, path.front(), narrow, body, 0.02), path.size());
+}
+
+TEST(Clearance, MovesAwayFromAWallItIsAlmostTouchingButNotTowardsIt)
+{
+    const BodyShape body;
+    const auto side = wall(-0.5, -0.09, 2.0, -0.09);
+
+    const auto away = straightPath(0.0, 0.5, 0.0, 0.05);
+    EXPECT_EQ(clearPrefix(away, away.front(), side, body, 0.02), away.size());
+
+    const auto towards = straightPath(0.0, 0.5, 0.0, -0.05);
+    EXPECT_EQ(clearPrefix(towards, towards.front(), side, body, 0.02), 1u);
+}
+
+TEST(HybridAStar, DoesNotGetCloserToAWallWhenItStartsTooCloseToIt)
+{
+    const CostGrid grid = costmapOf(8.0, 4.0, {{0.0, 0.0, 8.0, 0.5}}, 0.0, 0.0);
+    const PlannerPose start{2.0, 0.57, 0.2};
+    ASSERT_TRUE(collides(grid, {start}));
+
+    const auto result = planHybridAStar(grid, start, {5.0, 2.0, 0.0}, reverseParams());
+
+    ASSERT_TRUE(result.success);
+    for (const auto &pose : result.path)
+    {
+        EXPECT_GT(pose.y, start.y - 0.03);
+    }
+}
+
+TEST(HybridAStar, ReachesThePointWhenTheHeadingIsImpossible)
+{
+    const CostGrid grid = costmapOf(6.0, 2.0, {{0.0, 0.0, 6.0, 0.7}, {0.0, 1.3, 6.0, 2.0}}, 0.0, 0.0);
+
+    const auto result = planHybridAStar(grid, {1.0, 1.0, 0.0}, {3.0, 1.0, M_PI}, reverseParams());
+
+    ASSERT_TRUE(result.success);
+    EXPECT_FALSE(result.exact);
+    EXPECT_LT(std::hypot(result.path.back().x - 3.0, result.path.back().y - 1.0), reverseParams().fallback_radius + 0.01);
+    EXPECT_FALSE(collides(grid, result.path));
+}
+
+TEST(HybridAStar, SteersItsCornersClearOfAWall)
+{
+    const CostGrid grid = costmapOf(4.0, 2.0, {{1.96, 1.11, 2.04, 1.14}}, 0.0, 0.0);
+    const HybridAStarParams params = reverseParams();
+
+    const auto result = planHybridAStar(grid, {1.0, 1.02, 0.0}, {3.0, 1.02, 0.0}, params);
+
+    ASSERT_TRUE(result.success);
+    for (const auto &pose : result.path)
+    {
+        const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
+        for (double x : {-params.body.rear, params.body.front})
+        {
+            for (double y : {-0.5 * params.body.width, 0.5 * params.body.width})
+            {
+                EXPECT_LT(grid.cost(pose.x + c * x - s * y, pose.y + s * x + c * y), 100);
+            }
+        }
+    }
+}
+

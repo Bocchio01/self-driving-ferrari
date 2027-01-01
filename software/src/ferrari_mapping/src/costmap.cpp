@@ -31,7 +31,8 @@ namespace ferrari_mapping
                 }
                 else if (d[x] < params.inflation_radius)
                 {
-                    c[x] = static_cast<uint8_t>(std::lround(99.0 * std::exp(-params.decay * (d[x] - params.inscribed_radius))));
+                    const double closeness = (params.inflation_radius - d[x]) / (params.inflation_radius - params.inscribed_radius);
+                    c[x] = static_cast<uint8_t>(std::lround(98.0 * closeness * closeness));
                 }
             }
         }

@@ -51,7 +51,7 @@ target_link_libraries(global_planner_node
     tf2_geometry_msgs::tf2_geometry_msgs
 )
 
-add_library(planning_core src/hybrid_astar.cpp src/avoidance.cpp src/dubins.cpp src/reeds_shepp.cpp)
+add_library(planning_core src/hybrid_astar.cpp src/clearance.cpp src/dubins.cpp src/reeds_shepp.cpp)
 target_include_directories(planning_core PUBLIC include)
 
 # ==========================================
@@ -65,6 +65,7 @@ target_link_libraries(local_planner_node
     rclcpp::rclcpp
     nav_msgs::nav_msgs
     sensor_msgs::sensor_msgs
+    std_msgs::std_msgs
     tf2::tf2
     tf2_ros::tf2_ros
     tf2_geometry_msgs::tf2_geometry_msgs
@@ -79,6 +80,7 @@ target_link_libraries(trajectory_generator_node
     PRIVATE
     rclcpp::rclcpp
     nav_msgs::nav_msgs
+    std_msgs::std_msgs
     tf2::tf2
     tf2_ros::tf2_ros
     tf2_geometry_msgs::tf2_geometry_msgs

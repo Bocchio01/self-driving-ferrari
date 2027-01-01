@@ -1,5 +1,6 @@
 #include "ferrari_planning/hybrid_astar.hpp"
 
+#include "ferrari_planning/clearance.hpp"
 #include "ferrari_planning/dubins.hpp"
 #include "ferrari_planning/path_direction.hpp"
 #include "ferrari_planning/reeds_shepp.hpp"
@@ -19,18 +20,24 @@ namespace ferrari_planning
             return std::remainder(angle, 2.0 * M_PI);
         }
 
-        bool footprintCollides(const CostGrid &grid, const PlannerPose &pose, const HybridAStarParams &params)
+        std::vector<Point> occupiedAround(const CostGrid &grid, const PlannerPose &pose, double radius)
         {
-            const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
-            for (double offset : params.footprint_offsets)
+            constexpr int occupied = 100;
+            std::vector<Point> points;
+            int cx, cy;
+            grid.toCell(pose.x, pose.y, cx, cy);
+            const int reach = static_cast<int>(std::ceil(radius / grid.resolution));
+            for (int iy = std::max(cy - reach, 0); iy <= std::min(cy + reach, grid.height - 1); ++iy)
             {
-                const int cost = grid.cost(pose.x + c * offset, pose.y + s * offset);
-                if (cost < 0 || cost >= params.lethal_threshold)
+                for (int ix = std::max(cx - reach, 0); ix <= std::min(cx + reach, grid.width - 1); ++ix)
                 {
-                    return true;
+                    if (grid.data[static_cast<size_t>(iy) * grid.width + ix] >= occupied)
+                    {
+                        points.push_back({grid.origin_x + (ix + 0.5) * grid.resolution, grid.origin_y + (iy + 0.5) * grid.resolution});
+                    }
                 }
             }
-            return false;
+            return points;
         }
 
         std::vector<float> distanceToGoal(const CostGrid &grid, const PlannerPose &goal, const HybridAStarParams &params)
@@ -95,6 +102,7 @@ namespace ferrari_planning
             int parent;
             double curvature;
             int direction;
+            double length = 0.0;
         };
 
         long long stateKey(const PlannerPose &pose, int direction, const HybridAStarParams &params)
@@ -111,6 +119,23 @@ namespace ferrari_planning
             const int cell_cost = std::max(grid.cost(pose.x, pose.y), 0);
             const double base = distance * (1.0 + params.cost_weight * cell_cost / 100.0) * (direction < 0 ? params.reverse_penalty : 1.0);
             return base + params.steer_penalty * std::abs(curvature) * distance;
+        }
+
+        bool cornerTouches(const CostGrid &grid, const PlannerPose &pose, const HybridAStarParams &params)
+        {
+            constexpr int occupied = 100;
+            const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
+            for (double x : {-params.body.rear, params.body.front})
+            {
+                for (double y : {-0.5 * params.body.width, 0.5 * params.body.width})
+                {
+                    if (grid.cost(pose.x + c * x - s * y, pose.y + s * x + c * y) >= occupied)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         struct Shot
@@ -134,7 +159,7 @@ namespace ferrari_planning
                 {
                     const int next = motionDirection(previous, pose);
                     const double curvature = std::abs(normalize(pose.yaw - previous.yaw)) > 1.0e-6 ? 1.0 / radius : 0.0;
-                    cost += travelCost(grid, pose, distance, curvature, next, params);
+                    cost += travelCost(grid, pose, distance, curvature, next, params) + (cornerTouches(grid, pose, params) ? params.corner_penalty * distance : 0.0);
                     if (direction != 0 && next != direction)
                     {
                         cost += params.switch_penalty;
@@ -188,55 +213,18 @@ namespace ferrari_planning
         }
     }
 
-    CostGrid withMargin(const CostGrid &grid, double margin, const std::vector<PlannerPose> &keep, const HybridAStarParams &params)
+    bool footprintCollides(const CostGrid &grid, const PlannerPose &pose, const HybridAStarParams &params)
     {
-        CostGrid wide = grid;
-        const int reach = static_cast<int>(std::floor(margin / grid.resolution + 1.0e-6));
-        const auto lethal = static_cast<int8_t>(std::ceil(params.lethal_threshold));
-        for (int y = 0; y < grid.height; ++y)
+        const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
+        for (double offset : params.footprint_offsets)
         {
-            for (int x = 0; x < grid.width; ++x)
+            const int cost = grid.cost(pose.x + c * offset, pose.y + s * offset);
+            if (cost < 0 || cost >= params.lethal_threshold)
             {
-                if (grid.data[static_cast<size_t>(y) * grid.width + x] < params.lethal_threshold)
-                {
-                    continue;
-                }
-                for (int dy = -reach; dy <= reach; ++dy)
-                {
-                    for (int dx = -reach; dx <= reach; ++dx)
-                    {
-                        const int nx = x + dx, ny = y + dy;
-                        if (nx < 0 || ny < 0 || nx >= grid.width || ny >= grid.height || std::hypot(dx, dy) * grid.resolution > margin + 1.0e-6)
-                        {
-                            continue;
-                        }
-                        auto &cell = wide.data[static_cast<size_t>(ny) * grid.width + nx];
-                        cell = std::max(cell, lethal);
-                    }
-                }
+                return true;
             }
         }
-
-        for (const auto &pose : keep)
-        {
-            if (!footprintCollides(wide, pose, params))
-            {
-                continue;
-            }
-            for (int y = 0; y < grid.height; ++y)
-            {
-                for (int x = 0; x < grid.width; ++x)
-                {
-                    const double wx = grid.origin_x + (x + 0.5) * grid.resolution, wy = grid.origin_y + (y + 0.5) * grid.resolution;
-                    if (std::hypot(wx - pose.x, wy - pose.y) <= params.start_clearance_radius)
-                    {
-                        const size_t index = static_cast<size_t>(y) * grid.width + x;
-                        wide.data[index] = grid.data[index];
-                    }
-                }
-            }
-        }
-        return wide;
+        return false;
     }
 
     std::optional<PlannerPose> nearestFreePose(const CostGrid &grid, const PlannerPose &goal, const PlannerPose &start, const HybridAStarParams &params)
@@ -326,16 +314,37 @@ namespace ferrari_planning
             return static_cast<double>(h_field[static_cast<size_t>(iy) * grid.width + ix]);
         };
 
-        const bool start_blocked = grid.cost(start.x, start.y) >= params.lethal_threshold;
         const bool start_collides = footprintCollides(grid, start, params);
+        const std::vector<Point> around_start = occupiedAround(grid, start, params.escape_radius + params.body.front);
+        const double start_gap = bodyGap(start, around_start, params.body);
+        const int start_inside = pointsInside(start, around_start, params.body);
+        auto escaping = [&](const PlannerPose &p)
+        {
+            return start_collides && std::hypot(p.x - start.x, p.y - start.y) < params.escape_radius;
+        };
         auto estimate = [&](const PlannerPose &p)
         {
             const double h = heuristic(p);
-            if (std::isfinite(h) || !start_blocked || std::hypot(p.x - start.x, p.y - start.y) >= params.start_clearance_radius)
+            if (std::isfinite(h) || !escaping(p))
             {
                 return h;
             }
             return std::hypot(goal.x - p.x, goal.y - p.y);
+        };
+        auto drive = [&](const PlannerPose &from, double kappa, double distance) -> std::optional<double>
+        {
+            const int checks = std::max(1, static_cast<int>(std::ceil(std::abs(distance) / params.output_spacing - 1.0e-6)));
+            int touching = 0;
+            for (int i = 1; i <= checks; ++i)
+            {
+                const PlannerPose pose = advanceArc(from, kappa, distance * i / checks);
+                if (footprintCollides(grid, pose, params) && !(escaping(pose) && bodyGap(pose, around_start, params.body) >= start_gap - 0.005 && pointsInside(pose, around_start, params.body) <= start_inside))
+                {
+                    return std::nullopt;
+                }
+                touching += cornerTouches(grid, pose, params) ? 1 : 0;
+            }
+            return std::abs(distance) * touching / checks;
         };
 
         std::vector<double> curvatures;
@@ -364,13 +373,13 @@ namespace ferrari_planning
             std::reverse(chain.begin(), chain.end());
 
             std::vector<PlannerPose> path{nodes[chain.front()].pose};
-            const int pieces = std::max(1, static_cast<int>(std::ceil(params.step / params.output_spacing)));
             for (size_t i = 1; i < chain.size(); ++i)
             {
                 const Node &node = nodes[chain[i]];
+                const int pieces = std::max(1, static_cast<int>(std::ceil(node.length / params.output_spacing - 1.0e-6)));
                 for (int k = 1; k <= pieces; ++k)
                 {
-                    path.push_back(advanceArc(nodes[node.parent].pose, node.curvature, node.direction * params.step * k / pieces));
+                    path.push_back(advanceArc(nodes[node.parent].pose, node.curvature, node.direction * node.length * k / pieces));
                 }
             }
             return path;
@@ -381,6 +390,9 @@ namespace ferrari_planning
         int best_node = -1;
         std::vector<PlannerPose> best_tail;
         int expansions_left = params.shot_extra_expansions;
+        int fallback_node = -1;
+        double fallback_score = std::numeric_limits<double>::infinity();
+        int fallback_left = params.fallback_expansions;
 
         while (!open.empty() && result.expansions < params.max_expansions)
         {
@@ -409,6 +421,13 @@ namespace ferrari_planning
                     break;
                 }
                 continue;
+            }
+
+            const double score = current.g + params.fallback_heading_weight * std::abs(normalize(current.pose.yaw - goal.yaw));
+            if (to_goal <= params.fallback_radius && score < fallback_score)
+            {
+                fallback_score = score;
+                fallback_node = index;
             }
 
             if (params.use_goal_yaw && to_goal <= params.shot_distance)
@@ -440,44 +459,50 @@ namespace ferrari_planning
             {
                 for (double kappa : curvatures)
                 {
-                    const PlannerPose next = advanceArc(current.pose, kappa, direction * params.step);
-                    const PlannerPose midpoint = advanceArc(current.pose, kappa, 0.5 * direction * params.step);
+                    for (double length : {params.step, params.short_step})
+                    {
+                        const auto scraped = drive(current.pose, kappa, direction * length);
+                        if (!scraped)
+                        {
+                            continue;
+                        }
 
-                    const bool near_start = start_collides && std::hypot(next.x - start.x, next.y - start.y) < params.start_clearance_radius;
-                    if (!near_start && (footprintCollides(grid, next, params) || footprintCollides(grid, midpoint, params)))
-                    {
-                        continue;
+                        const PlannerPose next = advanceArc(current.pose, kappa, direction * length);
+                        const bool switched = current.direction != 0 && direction != current.direction;
+                        const double g = current.g + travelCost(grid, next, length, kappa, direction, params) +
+                                         params.steer_change_penalty * std::abs(kappa - current.curvature) * length + params.corner_penalty * *scraped +
+                                         (switched ? params.switch_penalty : 0.0);
+                        const long long key = stateKey(next, direction, params);
+                        const auto found = best.find(key);
+                        const double h = estimate(next);
+                        if ((found == best.end() || found->second > g) && std::isfinite(h))
+                        {
+                            best[key] = g;
+                            nodes.push_back({next, g, index, kappa, direction, length});
+                            open.emplace(g + params.heuristic_weight * h, static_cast<int>(nodes.size()) - 1);
+                        }
+                        break;
                     }
-
-                    const bool switched = current.direction != 0 && direction != current.direction;
-                    const double g = current.g + travelCost(grid, next, params.step, kappa, direction, params) +
-                                     params.steer_change_penalty * std::abs(kappa - current.curvature) * params.step +
-                                     (switched ? params.switch_penalty : 0.0);
-                    const long long key = stateKey(next, direction, params);
-                    const auto found = best.find(key);
-                    if (found != best.end() && found->second <= g)
-                    {
-                        continue;
-                    }
-                    const double h = estimate(next);
-                    if (!std::isfinite(h))
-                    {
-                        continue;
-                    }
-                    best[key] = g;
-                    nodes.push_back({next, g, index, kappa, direction});
-                    open.emplace(g + params.heuristic_weight * h, static_cast<int>(nodes.size()) - 1);
                 }
+            }
+
+            if (fallback_node >= 0 && best_node < 0 && fallback_left-- <= 0)
+            {
+                break;
             }
         }
 
-        if (best_node < 0)
+        if (best_node < 0 && fallback_node < 0)
         {
             return result;
         }
 
-        result.path = pathTo(best_node);
-        result.path.insert(result.path.end(), best_tail.begin(), best_tail.end());
+        result.exact = best_node >= 0;
+        result.path = pathTo(result.exact ? best_node : fallback_node);
+        if (result.exact)
+        {
+            result.path.insert(result.path.end(), best_tail.begin(), best_tail.end());
+        }
         result.success = true;
         return result;
     }

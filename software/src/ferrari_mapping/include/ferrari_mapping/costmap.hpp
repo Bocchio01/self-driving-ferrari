@@ -10,9 +10,8 @@ namespace ferrari_mapping
 {
     struct InflationParams
     {
-        double inscribed_radius = 0.10;
-        double inflation_radius = 0.35;
-        double decay = 6.0;
+        double inscribed_radius = 0.085;
+        double inflation_radius = 0.30;
     };
 
     constexpr uint8_t kLethalCost = 100;

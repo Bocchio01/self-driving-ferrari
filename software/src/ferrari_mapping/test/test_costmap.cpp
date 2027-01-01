@@ -13,13 +13,12 @@ TEST(Inflation, CostsFollowDistanceFromObstacle)
 
     EXPECT_EQ(cost.at<uint8_t>(50, 50), kLethalCost);
     EXPECT_EQ(cost.at<uint8_t>(50, 51), kInscribedCost);
-    EXPECT_EQ(cost.at<uint8_t>(50, 52), kInscribedCost);
-    const int inside = cost.at<uint8_t>(50, 54);
-    const int farther = cost.at<uint8_t>(50, 56);
+    const int inside = cost.at<uint8_t>(50, 52);
+    const int farther = cost.at<uint8_t>(50, 53);
     EXPECT_GT(inside, farther);
     EXPECT_GT(farther, 0);
     EXPECT_LT(inside, kInscribedCost);
-    EXPECT_EQ(cost.at<uint8_t>(50, 60), 0);
+    EXPECT_EQ(cost.at<uint8_t>(50, 57), 0);
     EXPECT_EQ(cost.at<uint8_t>(10, 10), 0);
 }
 

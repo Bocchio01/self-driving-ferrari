@@ -23,6 +23,11 @@ TrajectoryGeneratorNode::TrajectoryGeneratorNode(const rclcpp::NodeOptions &opti
     this->max_longitudinal_acceleration_ = this->declare_parameter("max_longitudinal_acceleration", 1.5);  // m/s^2 (throttle)
     this->max_longitudinal_deceleration_ = this->declare_parameter("max_longitudinal_deceleration", 1.0);  // m/s^2 (brakes)
 
+    this->min_speed_ = this->declare_parameter("min_speed", 0.35);
+    this->slow_clearance_ = this->declare_parameter("slow_clearance", 0.10);
+
+    clearance_sub_ = this->create_subscription<std_msgs::msg::Float32>("clearance", 10, [this](const std_msgs::msg::Float32::SharedPtr msg)
+                                                                       { clearance_ = msg->data; });
     local_path_sub_ = this->create_subscription<nav_msgs::msg::Path>("local_path", 10, std::bind(&TrajectoryGeneratorNode::localPathCallback, this, std::placeholders::_1));
     trajectory_pub_ = this->create_publisher<ferrari_planning::msg::Trajectory>("local_trajectory", 10);
 }
@@ -47,6 +52,7 @@ void TrajectoryGeneratorNode::localPathCallback(const nav_msgs::msg::Path::Share
     std::vector<double> distances(n, 0.0);
     std::vector<double> curvatures(n, 0.0);
     std::vector<double> velocities(n, max_speed_);
+    const double tight_speed = min_speed_ + (max_speed_ - min_speed_) * std::clamp(clearance_ / slow_clearance_, 0.0, 1.0);
 
     std::vector<int> directions(n, 1);
     for (std::size_t i = 1; i < n; ++i)
@@ -77,7 +83,7 @@ void TrajectoryGeneratorNode::localPathCallback(const nav_msgs::msg::Path::Share
             curvatures[i] = std::abs(d_yaw) / distances[i];
         }
 
-        const double speed_limit = directions[i] < 0 ? max_reverse_speed_ : max_speed_;
+        const double speed_limit = std::min(directions[i] < 0 ? max_reverse_speed_ : max_speed_, tight_speed);
         velocities[i] = speed_limit;
 
         // v = sqrt(a_lat / k)

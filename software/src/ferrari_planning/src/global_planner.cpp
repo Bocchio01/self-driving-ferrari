@@ -85,10 +85,7 @@ public:
         params_.max_expansions = this->declare_parameter<int>("max_expansions", params_.max_expansions);
         params_.reverse_penalty = this->declare_parameter<double>("reverse_penalty", params_.reverse_penalty);
         params_.switch_penalty = this->declare_parameter<double>("switch_penalty", params_.switch_penalty);
-        relaxed_goal_tolerance_ = this->declare_parameter<double>("relaxed_goal_tolerance", 0.3);
-        relaxed_goal_yaw_tolerance_ = this->declare_parameter<double>("relaxed_goal_yaw_tolerance", M_PI / 6.0);
         this->declare_parameter<bool>("allow_reverse", true);
-        planning_margin_ = this->declare_parameter<double>("planning_margin", 0.075);
         replan_confirm_s_ = this->declare_parameter<double>("replan_confirm_s", 1.0);
         reroute_length_ratio_ = this->declare_parameter<double>("reroute_length_ratio", 0.7);
         const double period = this->declare_parameter<double>("check_period_s", 0.5);
@@ -126,7 +123,7 @@ private:
         goal_ = PlannerPose{in_map.pose.position.x, in_map.pose.position.y, yawOf(in_map.pose.orientation)};
         target_ = *goal_;
         shift_reported_ = false;
-        relaxed_ = false;
+        approximate_ = false;
         failures_ = 0;
         path_.clear();
         blocked_since_.reset();
@@ -152,18 +149,6 @@ private:
         path_pub_->publish(path);
     }
 
-    HybridAStarParams relaxedParams(double shift) const
-    {
-        HybridAStarParams relaxed = params_;
-        relaxed.goal_tolerance = std::max(params_.goal_tolerance, relaxed_goal_tolerance_ - shift);
-        relaxed.goal_yaw_tolerance = std::max(params_.goal_yaw_tolerance, relaxed_goal_yaw_tolerance_);
-        relaxed.steering_samples_per_side = 1;
-        relaxed.xy_resolution = 0.15;
-        relaxed.yaw_bins = 36;
-        relaxed.max_expansions = 3 * params_.max_expansions;
-        return relaxed;
-    }
-
     size_t nearestIndex(const PlannerPose &pose) const
     {
         const auto closer = [&](const PlannerPose &a, const PlannerPose &b)
@@ -179,13 +164,6 @@ private:
             length += std::hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
         }
         return length;
-    }
-
-    bool collides(const CostGrid &grid, const PlannerPose &pose) const
-    {
-        const double c = std::cos(pose.yaw), s = std::sin(pose.yaw);
-        return std::any_of(params_.footprint_offsets.begin(), params_.footprint_offsets.end(), [&](double offset)
-                           { return grid.cost(pose.x + c * offset, pose.y + s * offset) >= params_.lethal_threshold; });
     }
 
     enum class Replan
@@ -208,11 +186,11 @@ private:
             return Replan::required;
         }
 
-        const bool start_collides = collides(costmap_, start);
+        const bool start_collides = footprintCollides(costmap_, start, params_);
         const bool blocked = std::any_of(path_.begin() + nearestIndex(start), path_.end(), [&](const PlannerPose &p)
                                          {
-                                             const bool escaping = start_collides && std::hypot(p.x - start.x, p.y - start.y) < params_.start_clearance_radius;
-                                             return !escaping && collides(costmap_, p); });
+                                             const bool escaping = start_collides && std::hypot(p.x - start.x, p.y - start.y) < params_.escape_radius;
+                                             return !escaping && footprintCollides(costmap_, p, params_); });
         if (blocked)
         {
             if (!blocked_since_)
@@ -239,28 +217,7 @@ private:
             shift_reported_ = true;
             RCLCPP_WARN(get_logger(), "Goal too close to an obstacle: stopping %.0f cm from it", 100.0 * shift);
         }
-        const CostGrid wide = withMargin(local, planning_margin_, {start, target_}, params_);
-        const auto planWithin = [&](const HybridAStarParams &params)
-        {
-            const PlanResult spaced = planHybridAStar(wide, start, target_, params);
-            return spaced.success ? spaced : planHybridAStar(local, start, target_, params);
-        };
-        PlanResult result;
-        if (!relaxed_)
-        {
-            result = planWithin(params_);
-        }
-        if (!result.success)
-        {
-            result = planWithin(relaxedParams(shift));
-            if (result.success && !relaxed_)
-            {
-                relaxed_ = true;
-                const PlannerPose &end = result.path.back();
-                RCLCPP_WARN(get_logger(), "No exact path to the goal: arriving %.0f cm and %.0f degrees off", 100.0 * std::hypot(end.x - goal_->x, end.y - goal_->y), 180.0 / M_PI * std::abs(std::remainder(end.yaw - goal_->yaw, 2.0 * M_PI)));
-            }
-        }
-        return result;
+        return planHybridAStar(local, start, target_, params_);
     }
 
     void plan()
@@ -287,7 +244,7 @@ private:
             const bool yaw_reached = !params_.use_goal_yaw || std::abs(std::remainder(start.yaw - pose.yaw, 2.0 * M_PI)) <= params_.goal_yaw_tolerance;
             return std::hypot(start.x - pose.x, start.y - pose.y) <= params_.goal_tolerance && yaw_reached;
         };
-        if (reached(target_) || (relaxed_ && !path_.empty() && reached(path_.back())))
+        if (reached(target_) || (approximate_ && !path_.empty() && reached(path_.back())))
         {
             RCLCPP_DEBUG(get_logger(), "Goal reached");
             goal_.reset();
@@ -317,6 +274,12 @@ private:
         {
             failures_ = 0;
             path_ = result.path;
+            if (!result.exact && !approximate_)
+            {
+                const PlannerPose &end = path_.back();
+                RCLCPP_WARN(get_logger(), "Cannot reach the goal pose: arriving %.0f cm and %.0f degrees off", 100.0 * std::hypot(end.x - goal_->x, end.y - goal_->y), 180.0 / M_PI * std::abs(std::remainder(end.yaw - goal_->yaw, 2.0 * M_PI)));
+            }
+            approximate_ = !result.exact;
             manoeuvring_ = segmentEnds(path_).size() > 1 || (path_.size() > 1 && motionDirection(path_[0], path_[1]) < 0);
             publishPath(result.path);
             RCLCPP_DEBUG(get_logger(), "Planned %zu poses in %.0f ms (%d expansions)", result.path.size(), ms, result.expansions);
@@ -324,7 +287,7 @@ private:
         else
         {
             ++failures_;
-            relaxed_ = false;
+            approximate_ = false;
             path_.clear();
             RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "No path to the goal (%d expansions, %.0f ms)", result.expansions, ms);
             if (failures_ >= max_failures_)
@@ -338,7 +301,6 @@ private:
 
     std::string map_frame_, base_frame_;
     std::optional<rclcpp::Time> blocked_since_;
-    double planning_margin_ = 0.075;
     double replan_confirm_s_ = 1.0;
     double reroute_length_ratio_ = 0.7;
     double crop_margin_ = 5.0;
@@ -349,9 +311,7 @@ private:
     std::optional<PlannerPose> goal_;
     PlannerPose target_;
     bool shift_reported_ = false;
-    bool relaxed_ = false;
-    double relaxed_goal_tolerance_ = 0.3;
-    double relaxed_goal_yaw_tolerance_ = M_PI / 6.0;
+    bool approximate_ = false;
     std::vector<PlannerPose> path_;
     bool manoeuvring_ = false;
     rclcpp::Time last_plan_time_{0, 0, RCL_ROS_TIME};

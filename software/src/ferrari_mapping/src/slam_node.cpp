@@ -72,7 +72,6 @@ public:
         InflationParams inflation;
         inflation.inscribed_radius = this->declare_parameter<double>("inscribed_radius", inflation.inscribed_radius);
         inflation.inflation_radius = this->declare_parameter<double>("inflation_radius", inflation.inflation_radius);
-        inflation.decay = this->declare_parameter<double>("inflation_decay", inflation.decay);
         inflation_ = inflation;
         local_costmap_ = std::make_unique<RollingCostmap>(
             this->declare_parameter<double>("local_costmap_size_m", 12.0), params.grid.resolution, inflation,

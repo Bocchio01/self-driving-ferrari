@@ -11,8 +11,7 @@
 
 LocalPlannerNode::LocalPlannerNode(const rclcpp::NodeOptions &options)
     : Node("local_planner_node", options),
-      closest_path_index_(0),
-      obstacles_detected_(false)
+      closest_path_index_(0)
 {
     this->lookahead_distance_ = this->declare_parameter<double>("lookahead_distance", 2.5);
     this->point_spacing_ = this->declare_parameter<double>("point_spacing", 0.1);
@@ -21,17 +20,17 @@ LocalPlannerNode::LocalPlannerNode(const rclcpp::NodeOptions &options)
     this->local_path_pub_ = this->create_publisher<nav_msgs::msg::Path>("local_path", 10);
     this->global_path_sub_ = this->create_subscription<nav_msgs::msg::Path>("global_path", rclcpp::QoS(1).transient_local(), std::bind(&LocalPlannerNode::globalPathCallback, this, std::placeholders::_1));
     this->odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>("odom", 10, std::bind(&LocalPlannerNode::odomCallback, this, std::placeholders::_1));
-    this->costmap_sub_ = this->create_subscription<nav_msgs::msg::OccupancyGrid>("local_costmap", 1, std::bind(&LocalPlannerNode::costmapCallback, this, std::placeholders::_1));
+    this->clearance_pub_ = this->create_publisher<std_msgs::msg::Float32>("clearance", 10);
+    this->scan_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>("scan", rclcpp::SensorDataQoS(), std::bind(&LocalPlannerNode::scanCallback, this, std::placeholders::_1));
 
-    this->avoidance_enabled_ = this->declare_parameter<bool>("avoidance_enabled", true);
     this->odom_frame_ = this->declare_parameter<std::string>("odom_frame", "odom");
-    this->costmap_timeout_s_ = this->declare_parameter<double>("costmap_timeout_s", 0.5);
-    this->stop_margin_m_ = this->declare_parameter<double>("stop_margin_m", 0.3);
-    this->avoid_cost_threshold_ = this->declare_parameter<int>("avoid_cost_threshold", 15);
-    avoidance_params_.max_offset = this->declare_parameter<double>("max_lateral_offset", avoidance_params_.max_offset);
-    avoidance_params_.ramp_length = this->declare_parameter<double>("avoidance_ramp_length", avoidance_params_.ramp_length);
-    avoidance_params_.deviation_weight = this->declare_parameter<double>("deviation_weight", avoidance_params_.deviation_weight);
-    avoidance_params_.change_weight = this->declare_parameter<double>("change_weight", avoidance_params_.change_weight);
+    body_.front = this->declare_parameter<double>("body_front", body_.front);
+    body_.rear = this->declare_parameter<double>("body_rear", body_.rear);
+    body_.width = this->declare_parameter<double>("body_width", body_.width);
+    this->clearance_margin_ = this->declare_parameter<double>("clearance_margin", clearance_margin_);
+    this->stop_margin_m_ = this->declare_parameter<double>("stop_margin_m", stop_margin_m_);
+    this->scan_memory_s_ = this->declare_parameter<double>("scan_memory_s", scan_memory_s_);
+    this->scan_timeout_s_ = this->declare_parameter<double>("scan_timeout_s", scan_timeout_s_);
 
     tf_buffer_ = std::make_unique<tf2_ros::Buffer>(this->get_clock());
     tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_);
@@ -67,15 +66,79 @@ void LocalPlannerNode::odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg
     odom_ = *msg;
 }
 
-void LocalPlannerNode::costmapCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg)
+void LocalPlannerNode::scanCallback(const sensor_msgs::msg::LaserScan::SharedPtr msg)
 {
-    costmap_.width = static_cast<int>(msg->info.width);
-    costmap_.height = static_cast<int>(msg->info.height);
-    costmap_.resolution = msg->info.resolution;
-    costmap_.origin_x = msg->info.origin.position.x;
-    costmap_.origin_y = msg->info.origin.position.y;
-    costmap_.data = msg->data;
-    costmap_time_ = this->now();
+    geometry_msgs::msg::TransformStamped t;
+    try
+    {
+        const rclcpp::Time mid_sweep = rclcpp::Time(msg->header.stamp) + rclcpp::Duration::from_seconds(0.5 * msg->scan_time);
+        t = tf_buffer_->lookupTransform(odom_frame_, msg->header.frame_id, mid_sweep, rclcpp::Duration::from_seconds(0.05));
+    }
+    catch (const tf2::TransformException &e)
+    {
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Cannot place the scan in %s: %s", odom_frame_.c_str(), e.what());
+        return;
+    }
+
+    const double yaw = tf2::getYaw(t.transform.rotation);
+    std::vector<ferrari_planning::Point> points;
+    points.reserve(msg->ranges.size());
+    for (size_t i = 0; i < msg->ranges.size(); ++i)
+    {
+        const double range = msg->ranges[i];
+        if (std::isfinite(range) && range >= msg->range_min && range <= msg->range_max)
+        {
+            const double angle = yaw + msg->angle_min + i * msg->angle_increment;
+            points.push_back({t.transform.translation.x + range * std::cos(angle), t.transform.translation.y + range * std::sin(angle)});
+        }
+    }
+
+    const rclcpp::Time now = this->now();
+    scans_.emplace_back(now, std::move(points));
+    while ((now - scans_.front().first).seconds() > scan_memory_s_)
+    {
+        scans_.pop_front();
+    }
+}
+
+void LocalPlannerNode::stopBeforeObstacles(nav_msgs::msg::Path &path)
+{
+    std::vector<ferrari_planning::Point> points;
+    for (const auto &scan : scans_)
+    {
+        points.insert(points.end(), scan.second.begin(), scan.second.end());
+    }
+
+    std::vector<ferrari_planning::PlannerPose> poses;
+    poses.reserve(path.poses.size());
+    for (const auto &pose : path.poses)
+    {
+        poses.push_back(plannerPose(pose));
+    }
+
+    geometry_msgs::msg::PoseStamped car;
+    car.pose = odom_.pose.pose;
+    size_t count = ferrari_planning::clearPrefix(poses, plannerPose(car), points, body_, clearance_margin_);
+
+    std_msgs::msg::Float32 clearance;
+    clearance.data = std::numeric_limits<float>::infinity();
+    for (size_t i = 0; i < count && i * point_spacing_ <= 0.6; ++i)
+    {
+        clearance.data = std::min(clearance.data, static_cast<float>(ferrari_planning::bodyGap(poses[i], points, body_)));
+    }
+    clearance_pub_->publish(clearance);
+
+    if (count == poses.size())
+    {
+        return;
+    }
+    RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000, "Path blocked: stopping before the obstacle");
+    const size_t margin = static_cast<size_t>(std::ceil(stop_margin_m_ / std::max(point_spacing_, 1e-3) - 1e-6));
+    if (count > margin + 2)
+    {
+        count -= margin;
+    }
+    path.poses.resize(count < 2 ? 0 : count);
 }
 
 bool LocalPlannerNode::globalPathInOdomFrame(nav_msgs::msg::Path &path)
@@ -131,10 +194,9 @@ void LocalPlannerNode::publishLocalPath()
     {
         return;
     }
-    const bool costmap_fresh = costmap_.valid() && (this->now() - costmap_time_).seconds() < costmap_timeout_s_;
-    if (avoidance_enabled_ && costmap_.valid() && !costmap_fresh)
+    if (scans_.empty() || (this->now() - scans_.back().first).seconds() > scan_timeout_s_)
     {
-        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000, "Costmap too old: stopping");
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000, "No recent LiDAR scan: stopping");
         local_path_.header = transformed.header;
         local_path_.header.stamp = this->now();
         local_path_.poses.clear();
@@ -143,10 +205,9 @@ void LocalPlannerNode::publishLocalPath()
     }
     const nav_msgs::msg::Path stored = global_path_;
     global_path_ = transformed;
-
-    obstacles_detected_ = avoidance_enabled_ && costmap_fresh;
-    local_path_ = obstacles_detected_ ? computeLocalPath(lookahead_distance_, point_spacing_) : getLocalPath(lookahead_distance_, point_spacing_);
+    local_path_ = getLocalPath(lookahead_distance_, point_spacing_);
     global_path_ = stored;
+    stopBeforeObstacles(local_path_);
 
     local_path_pub_->publish(local_path_);
 }
@@ -301,105 +362,6 @@ const nav_msgs::msg::Path LocalPlannerNode::getLocalPath(double lookahead_distan
     }
 
     return local_path_;
-}
-
-const nav_msgs::msg::Path LocalPlannerNode::computeLocalPath(double lookahead_distance, double point_spacing)
-{
-    const nav_msgs::msg::Path base = getLocalPath(lookahead_distance, point_spacing);
-    if (base.poses.size() < 2)
-    {
-        return base;
-    }
-
-    std::vector<ferrari_planning::PlannerPose> poses;
-    poses.reserve(base.poses.size());
-    for (const auto &p : base.poses)
-    {
-        poses.push_back({p.pose.position.x, p.pose.position.y, tf2::getYaw(p.pose.orientation)});
-    }
-
-    if (ferrari_planning::maxPathCost(poses, costmap_, avoidance_params_) <= avoid_cost_threshold_)
-    {
-        previous_offset_ = 0.0;
-        return base;
-    }
-
-    const size_t collision = ferrari_planning::firstCollisionIndex(poses, costmap_, avoidance_params_);
-    const auto goal = plannerPose(global_path_.poses.back());
-    double length = 0.0;
-    for (size_t i = 1; i < poses.size(); ++i)
-    {
-        length += std::hypot(poses[i].x - poses[i - 1].x, poses[i].y - poses[i - 1].y);
-    }
-    if (collision >= poses.size() && length <= stop_margin_m_)
-    {
-        previous_offset_ = 0.0;
-        return base;
-    }
-    if (collision < poses.size() && std::hypot(poses[collision].x - goal.x, poses[collision].y - goal.y) <= stop_margin_m_)
-    {
-        nav_msgs::msg::Path approach = base;
-        approach.poses.resize(collision);
-        for (double ratio = 0.75; collision > 0 && ratio > 0.0; ratio -= 0.25)
-        {
-            const auto &from = poses[collision - 1];
-            const auto &to = poses[collision];
-            const ferrari_planning::PlannerPose pose{from.x + ratio * (to.x - from.x), from.y + ratio * (to.y - from.y), from.yaw + ratio * std::remainder(to.yaw - from.yaw, 2.0 * M_PI)};
-            if (ferrari_planning::firstCollisionIndex({pose}, costmap_, avoidance_params_) == 1)
-            {
-                auto stamped = base.poses[collision];
-                stamped.pose.position.x = pose.x;
-                stamped.pose.position.y = pose.y;
-                stamped.pose.orientation.z = std::sin(0.5 * pose.yaw);
-                stamped.pose.orientation.w = std::cos(0.5 * pose.yaw);
-                approach.poses.push_back(stamped);
-                break;
-            }
-        }
-        if (approach.poses.size() < 2)
-        {
-            approach.poses.clear();
-        }
-        return approach;
-    }
-
-    const double dx = odom_.pose.pose.position.x - poses.front().x;
-    const double dy = odom_.pose.pose.position.y - poses.front().y;
-    const double start_offset = -std::sin(poses.front().yaw) * dx + std::cos(poses.front().yaw) * dy;
-
-    const auto result = ferrari_planning::planAvoidance(poses, costmap_, avoidance_params_, std::clamp(start_offset, -avoidance_params_.max_offset, avoidance_params_.max_offset), previous_offset_);
-    if (!result.feasible && collision >= poses.size())
-    {
-        previous_offset_ = 0.0;
-        return base;
-    }
-    if (!result.feasible)
-    {
-        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000, "Path blocked: stopping before the obstacle");
-        const size_t margin = static_cast<size_t>(std::ceil(stop_margin_m_ / std::max(point_spacing, 1e-3)));
-        nav_msgs::msg::Path truncated = base;
-        const size_t keep = collision > margin ? collision - margin : 0;
-        if (keep < 2)
-        {
-            truncated.poses.clear();
-        }
-        else
-        {
-            truncated.poses.resize(std::min(keep, truncated.poses.size()));
-        }
-        return truncated;
-    }
-    previous_offset_ = result.offset;
-
-    nav_msgs::msg::Path path = base;
-    for (size_t i = 0; i < path.poses.size(); ++i)
-    {
-        path.poses[i].pose.position.x = result.path[i].x;
-        path.poses[i].pose.position.y = result.path[i].y;
-        path.poses[i].pose.orientation.z = std::sin(0.5 * result.path[i].yaw);
-        path.poses[i].pose.orientation.w = std::cos(0.5 * result.path[i].yaw);
-    }
-    return path;
 }
 
 int main(int argc, char **argv)

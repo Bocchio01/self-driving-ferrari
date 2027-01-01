@@ -31,7 +31,7 @@ def generate_launch_description():
         output="screen",
         remappings=[
             ("odom", "/localization/odom"),
-            ("local_costmap", "/mapping/local_costmap"),
+            ("scan", "/sensing/lidar/scan"),
         ],
         parameters=[
             {
