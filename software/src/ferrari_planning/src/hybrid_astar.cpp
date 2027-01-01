@@ -276,6 +276,7 @@ namespace ferrari_planning
         };
 
         const bool start_blocked = grid.cost(start.x, start.y) >= params.lethal_threshold;
+        const bool start_collides = footprintCollides(grid, start, params);
         auto estimate = [&](const PlannerPose &p)
         {
             const double h = heuristic(p);
@@ -391,7 +392,7 @@ namespace ferrari_planning
                     const PlannerPose next = advanceArc(current.pose, kappa, direction * params.step);
                     const PlannerPose midpoint = advanceArc(current.pose, kappa, 0.5 * direction * params.step);
 
-                    const bool near_start = std::hypot(next.x - start.x, next.y - start.y) < params.start_clearance_radius;
+                    const bool near_start = start_collides && std::hypot(next.x - start.x, next.y - start.y) < params.start_clearance_radius;
                     if (!near_start && (footprintCollides(grid, next, params) || footprintCollides(grid, midpoint, params)))
                     {
                         continue;

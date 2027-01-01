@@ -472,3 +472,18 @@ TEST(Avoidance, RejectsASwerveTheCarCannotSteer)
     EXPECT_TRUE(planAvoidance(straightBase(0.4, 0.1), grid, unlimited, 0.0, 0.0).feasible);
     EXPECT_FALSE(planAvoidance(straightBase(0.4, 0.1), grid, AvoidanceParams(), 0.0, 0.0).feasible);
 }
+
+TEST(HybridAStarReverse, DoesNotDriveThroughAnObstacleJustAheadOfTheStart)
+{
+    const CostGrid grid = makeGrid(6.0, 4.0, {{1.56, 1.99, 1.57, 2.01}}, 0.0, 0.0, 0.05);
+    const PlannerPose start{1.25, 2.0, 0.0};
+    const PlannerPose goal{4.0, 2.0, 0.0};
+    ASSERT_FALSE(collides(grid, {start}));
+
+    HybridAStarParams params;
+    params.allow_reverse = true;
+    const PlanResult result = planHybridAStar(grid, start, goal, params);
+
+    ASSERT_TRUE(result.success);
+    EXPECT_FALSE(collides(grid, result.path));
+}
