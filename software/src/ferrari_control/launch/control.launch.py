@@ -188,7 +188,7 @@ def generate_launch_description():
         executable="tracking_monitor_node",
         name="tracking_monitor_node",
         namespace="control",
-        condition=is_ground,
+        condition=is_onboard,
         remappings=[
             ("odom", "/localization/odom"),
             ("local_trajectory", "/planning/local_trajectory"),
