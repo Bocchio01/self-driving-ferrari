@@ -9,6 +9,7 @@
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <nav_msgs/msg/path.hpp>
+#include <std_msgs/msg/empty.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <tf2_ros/buffer.hpp>
@@ -99,6 +100,16 @@ public:
         path_pub_ = this->create_publisher<nav_msgs::msg::Path>("global_path", rclcpp::QoS(1).transient_local());
         costmap_sub_ = this->create_subscription<nav_msgs::msg::OccupancyGrid>("global_costmap", rclcpp::QoS(1).transient_local(), [this](const nav_msgs::msg::OccupancyGrid::SharedPtr msg)
                                                                               { costmap_ = toCostGrid(*msg); });
+        reset_sub_ = this->create_subscription<std_msgs::msg::Empty>("map_reset", 1, [this](const std_msgs::msg::Empty::SharedPtr)
+                                                                     {
+                                                                         if (goal_)
+                                                                         {
+                                                                             RCLCPP_INFO(get_logger(), "Map reset: goal dropped");
+                                                                         }
+                                                                         goal_.reset();
+                                                                         path_.clear();
+                                                                         costmap_ = CostGrid();
+                                                                         publishPath({}); });
         goal_sub_ = this->create_subscription<geometry_msgs::msg::PoseStamped>("goal_pose", 1, std::bind(&GlobalPlannerNode::goalCallback, this, std::placeholders::_1));
         timer_ = this->create_wall_timer(std::chrono::duration<double>(period), std::bind(&GlobalPlannerNode::plan, this));
     }
@@ -351,6 +362,7 @@ private:
     rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr path_pub_;
     rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr costmap_sub_;
     rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr goal_sub_;
+    rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr reset_sub_;
     rclcpp::TimerBase::SharedPtr timer_;
 };
 

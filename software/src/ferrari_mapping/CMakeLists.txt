@@ -21,6 +21,7 @@ find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(tf2_ros REQUIRED)
 
@@ -36,6 +37,7 @@ target_link_libraries(slam_node
     sensor_msgs::sensor_msgs
     nav_msgs::nav_msgs
     geometry_msgs::geometry_msgs
+    std_msgs::std_msgs
     std_srvs::std_srvs
     tf2_ros::tf2_ros
 )

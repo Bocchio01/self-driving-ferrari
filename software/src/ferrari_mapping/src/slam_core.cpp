@@ -23,6 +23,19 @@ namespace ferrari_mapping
         loop_closure_.clear();
     }
 
+    void SlamCore::reset()
+    {
+        grid_ = OccupancyGrid(params_.grid);
+        field_ = LikelihoodField();
+        has_keyframe_ = false;
+        still_scans_ = 0;
+        scans_ = 0;
+        suspect_scans_ = 0;
+        attempts_ = 0;
+        loaded_ = false;
+        loop_closure_.clear();
+    }
+
     bool SlamCore::locate(const std::vector<Eigen::Vector2d> &points_base, const Pose2D &center, const SearchWindow &window, Pose2D &found) const
     {
         LikelihoodField coarse;

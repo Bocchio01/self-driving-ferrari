@@ -11,6 +11,7 @@
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
+#include <std_msgs/msg/empty.hpp>
 #include <std_srvs/srv/trigger.hpp>
 #include <tf2_ros/buffer.hpp>
 #include <tf2_ros/transform_broadcaster.hpp>
@@ -105,6 +106,9 @@ public:
         local_view_period_s_ = this->declare_parameter<double>("local_view_period_s", 0.5);
         scan_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>("scan", rclcpp::SensorDataQoS(), std::bind(&SlamNode::scanCallback, this, std::placeholders::_1));
         save_srv_ = this->create_service<std_srvs::srv::Trigger>("save_map", std::bind(&SlamNode::saveCallback, this, std::placeholders::_1, std::placeholders::_2));
+        reset_pub_ = this->create_publisher<std_msgs::msg::Empty>("map_reset", 1);
+        reset_srv_ = this->create_service<std_srvs::srv::Trigger>("reset_map", std::bind(&SlamNode::resetCallback, this, std::placeholders::_1, std::placeholders::_2));
+        mapping_ = params.mapping;
         tf_timer_ = this->create_wall_timer(std::chrono::milliseconds(50), std::bind(&SlamNode::publishTransform, this));
         map_timer_ = this->create_wall_timer(std::chrono::duration<double>(map_period), std::bind(&SlamNode::publishMap, this));
         stats_timer_ = this->create_wall_timer(std::chrono::seconds(5), std::bind(&SlamNode::reportStatistics, this));
@@ -314,6 +318,22 @@ private:
         response->message = response->success ? "Map saved to " + save_path_ + ".yaml" : "Failed to save map to " + save_path_;
     }
 
+    void resetCallback(const std::shared_ptr<std_srvs::srv::Trigger::Request>, std::shared_ptr<std_srvs::srv::Trigger::Response> response)
+    {
+        if (!mapping_)
+        {
+            response->success = false;
+            response->message = "The map is loaded from file: reset is only available while mapping";
+            return;
+        }
+        slam_->reset();
+        lost_ = false;
+        reset_pub_->publish(std_msgs::msg::Empty());
+        response->success = true;
+        response->message = "Map reset";
+        RCLCPP_INFO(get_logger(), "Map reset: building it again from here");
+    }
+
     void reportStatistics()
     {
         if (scan_count_ == 0)
@@ -340,6 +360,9 @@ private:
     std::unique_ptr<RollingCostmap> local_costmap_;
     rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
     rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr save_srv_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr reset_srv_;
+    rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr reset_pub_;
+    bool mapping_ = true;
     rclcpp::TimerBase::SharedPtr tf_timer_, map_timer_, stats_timer_;
 
     Eigen::Matrix2d lidar_rotation_ = Eigen::Matrix2d::Identity();

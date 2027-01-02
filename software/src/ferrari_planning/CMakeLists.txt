@@ -45,6 +45,7 @@ target_link_libraries(global_planner_node
     planning_core
     rclcpp::rclcpp
     nav_msgs::nav_msgs
+    std_msgs::std_msgs
     geometry_msgs::geometry_msgs
     tf2::tf2
     tf2_ros::tf2_ros

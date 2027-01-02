@@ -420,6 +420,35 @@ TEST(SlamCore, UpdatesTheMapWhileStandingStill)
     EXPECT_EQ(slam.keyframeCount(), keyframes);
 }
 
+TEST(SlamCore, ResetStartsANewMapWhereTheCarStands)
+{
+    const auto world = hallWorld();
+    SlamCore slam{SlamParams()};
+    buildMap(slam, world);
+    const auto occupied = [&]()
+    {
+        const cv::Mat mask = slam.grid().logOdds() > SlamParams().grid.occupied_threshold;
+        return cv::countNonZero(mask);
+    };
+    const int before = occupied();
+    const Pose2D map_to_odom = slam.mapToOdom();
+    ASSERT_GT(before, 0);
+
+    slam.reset();
+
+    EXPECT_EQ(occupied(), 0);
+    EXPECT_DOUBLE_EQ(slam.mapToOdom().x, map_to_odom.x);
+    EXPECT_DOUBLE_EQ(slam.mapToOdom().yaw, map_to_odom.yaw);
+    std::mt19937 rng(31);
+    const Pose2D here = ellipse(0.0);
+    for (int k = 0; k < 5; ++k)
+    {
+        slam.process(simulateScan(world, here, rng), kLidarInBase, Pose2D{});
+    }
+    EXPECT_GT(occupied(), 0);
+    EXPECT_LT(occupied(), before);
+}
+
 TEST(PoseGraph, SpreadsTheDriftOfASquareLoop)
 {
     PoseGraph graph;

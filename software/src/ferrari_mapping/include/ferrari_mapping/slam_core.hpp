@@ -66,6 +66,7 @@ namespace ferrari_mapping
         void setMapToOdom(const Pose2D &map_to_odom) { map_to_odom_ = map_to_odom; }
         void setMapping(bool mapping) { params_.mapping = mapping; }
         void setGrid(const OccupancyGrid &grid);
+        void reset();
         const OccupancyGrid &grid() const { return grid_; }
         const Pose2D &mapToOdom() const { return map_to_odom_; }
         size_t keyframeCount() const { return keyframes_; }

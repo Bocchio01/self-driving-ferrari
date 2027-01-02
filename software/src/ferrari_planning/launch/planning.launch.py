@@ -19,6 +19,7 @@ def generate_launch_description():
         remappings=[
             ("goal_pose", "/goal_pose"),
             ("global_costmap", "/mapping/global_costmap"),
+            ("map_reset", "/mapping/map_reset"),
         ],
         parameters=[vehicle_config],
     )

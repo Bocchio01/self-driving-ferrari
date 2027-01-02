@@ -25,7 +25,7 @@ namespace ferrari_mapping
         double ambiguity_ratio = 0.85;
         double min_correction_m = 0.08;
         double min_correction_rad = 0.03;
-        SearchWindow window{1.5, 0.6, 0.10, 0.05};
+        SearchWindow window{0.6, 0.2, 0.10, 0.05};
     };
 
     class LoopClosure
