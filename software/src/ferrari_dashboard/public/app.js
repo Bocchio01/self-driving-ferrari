@@ -124,6 +124,11 @@ $("mode").addEventListener("change", (event) => {
     post("/api/set_mode", { mode: event.target.value });
     event.target.blur();
 });
+$("btn-reset-map").addEventListener("click", () => {
+    if (!confirm("Erase the map and build it again from here? The current goal is dropped.")) return;
+    MapView.clearTrail();
+    post("/api/reset_map", {});
+});
 $("btn-arm").addEventListener("click", (event) => post("/api/set_actuators", { armed: event.currentTarget.dataset.armed === "true" }));
 document.addEventListener("visibilitychange", updateCamera);
 $("btn-camera").addEventListener("click", () => {

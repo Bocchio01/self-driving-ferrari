@@ -3,7 +3,6 @@ const Charts = (() => {
     const CHARTS = [
         { title: "Speed", unit: "m/s", min: 0.5, series: [
             { label: "actual", color: "#e4002b", get: (s) => s.speed },
-            { label: "target", color: "#3ddc84", get: (s) => s.target_speed },
             { label: "command", color: "#ffb020", get: (s) => s.cmd_speed }] },
         { title: "Steering command", unit: "°", min: 5, series: [
             { label: "command", color: "#ffb020", get: (s) => degrees(s.cmd_steer) }] },

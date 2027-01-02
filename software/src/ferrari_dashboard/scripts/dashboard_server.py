@@ -136,6 +136,7 @@ class DashboardNode(Node):
         self.goal_pub = self.create_publisher(PoseStamped, "/goal_pose", 10)
         self.mode_client = self.create_client(SetMode, "/control/set_mode")
         self.actuators_client = self.create_client(SetBool, "/vehicle/set_actuators")
+        self.reset_map_client = self.create_client(Trigger, "/mapping/reset_map")
 
         self.create_timer(0.1, self.update_pose)
         self.create_timer(0.2, self.update_subscriptions)
@@ -325,7 +326,7 @@ class DashboardNode(Node):
                 "goal": self.goal,
             }
 
-        for name in ("target_speed", "lateral_error", "heading_error", "longitudinal_error"):
+        for name in ("lateral_error", "heading_error", "longitudinal_error"):
             state[name] = finite(getattr(tracking, name)) if tracking is not None else None
 
         if state["goal"] is not None:
@@ -339,11 +340,6 @@ class DashboardNode(Node):
 
         for name in ("global_path", "local_path", "trajectory"):
             state[name] = self.transform_points(items.get(name))
-
-        state["desired"] = None
-        if pose is not None and state["trajectory"]:
-            x, y, yaw = min(state["trajectory"], key=lambda p: (p[0] - pose["x"]) ** 2 + (p[1] - pose["y"]) ** 2)
-            state["desired"] = {"x": x, "y": y, "yaw": yaw}
 
         scan = items.get("scan")
         state["scan"] = self.scan_points(scan) if scan is not None and now - stamps.get("scan", 0.0) < 2.0 else []
@@ -458,6 +454,8 @@ def make_handler(node, files):
                     node.publish_goal(body["x"], body["y"], body.get("yaw", 0.0))
                 elif self.path == "/api/set_mode":
                     node.call(node.mode_client, SetMode.Request(mode=str(body["mode"])), "Controller")
+                elif self.path == "/api/reset_map":
+                    node.call(node.reset_map_client, Trigger.Request(), "Map")
                 elif self.path == "/api/set_actuators":
                     if not isinstance(body["armed"], bool):
                         raise ValueError("armed must be a boolean")

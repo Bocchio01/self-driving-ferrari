@@ -7,7 +7,6 @@ const MapView = (() => {
         { id: "global_path", label: "Global path", color: "#ffb020", topic: "global_path", on: true },
         { id: "local_path", label: "Local path", color: "#ff7ad9", topic: "local_path", on: true },
         { id: "trajectory", label: "Desired trajectory", color: "#3ddc84", topic: "trajectory", on: true },
-        { id: "desired", label: "Desired pose", color: "#3ddc84", topic: "trajectory", on: true },
         { id: "trail", label: "Driven path", color: "#ff5468", on: true },
         { id: "footprint", label: "Car footprint", color: "#e4002b", on: true },
         { id: "goal", label: "Goal", color: "#ffffff", on: true },
@@ -18,7 +17,8 @@ const MapView = (() => {
     Object.assign(enabled, loadStored("layers", {}));
 
     let canvas, state = null, sendGoal = null;
-    let tool = "move", follow = true, fitted = false, drag = null;
+    let tool = "move", follow = true, fitted = false, drag = null, pinch = null;
+    const pointers = new Map();
     const view = { x: 0, y: 0, scale: 150 };
     const trail = [];
     const images = {};
@@ -43,26 +43,36 @@ const MapView = (() => {
         document.getElementById("tool-goal").addEventListener("click", () => setTool("goal"));
         document.getElementById("btn-follow").addEventListener("click", () => setFollow(!follow));
         document.getElementById("btn-fit").addEventListener("click", fit);
-        document.getElementById("btn-clear-trail").addEventListener("click", () => trail.length = 0);
+        document.getElementById("btn-clear-trail").addEventListener("click", clearTrail);
         setFollow(true);
 
         canvas.addEventListener("wheel", (event) => {
             event.preventDefault();
             const [sx, sy] = point(event);
-            const [wx, wy] = toWorld(sx, sy);
-            view.scale = Math.max(10, Math.min(1500, view.scale * Math.exp(-event.deltaY * 0.0015)));
-            if (!follow) {
-                view.x = wx - (sx - canvas.width / 2) / view.scale;
-                view.y = wy + (sy - canvas.height / 2) / view.scale;
-            }
+            zoom(view.scale * Math.exp(-event.deltaY * 0.0015), sx, sy, ...toWorld(sx, sy));
         }, { passive: false });
         canvas.addEventListener("pointerdown", (event) => {
             const [sx, sy] = point(event);
+            pointers.set(event.pointerId, [sx, sy]);
+            canvas.setPointerCapture(event.pointerId);
+            if (pointers.size > 1) {
+                const { distance, x, y } = fingers();
+                const [wx, wy] = toWorld(x, y);
+                pinch = { distance, scale: view.scale, wx, wy };
+                drag = null;
+                return;
+            }
             const [x, y] = toWorld(sx, sy);
             drag = { tool, x, y, sx, sy, startX: sx, startY: sy, viewX: view.x, viewY: view.y };
-            canvas.setPointerCapture(event.pointerId);
         });
         canvas.addEventListener("pointermove", (event) => {
+            if (!pointers.has(event.pointerId)) return;
+            pointers.set(event.pointerId, point(event));
+            if (pinch) {
+                const { distance, x, y } = fingers();
+                zoom(pinch.scale * distance / pinch.distance, x, y, pinch.wx, pinch.wy);
+                return;
+            }
             if (!drag) return;
             [drag.sx, drag.sy] = point(event);
             if (drag.tool === "move" && Math.hypot(drag.sx - drag.startX, drag.sy - drag.startY) > 3) {
@@ -71,7 +81,8 @@ const MapView = (() => {
                 view.y = drag.viewY + (drag.sy - drag.startY) / view.scale;
             }
         });
-        canvas.addEventListener("pointerup", () => {
+        canvas.addEventListener("pointerup", (event) => {
+            release(event);
             if (drag && drag.tool === "goal") {
                 const dx = drag.sx - drag.startX, dy = drag.sy - drag.startY;
                 const yaw = Math.hypot(dx, dy) > 8 ? Math.atan2(-dy, dx) : (state && state.pose ? state.pose.yaw : 0);
@@ -80,7 +91,31 @@ const MapView = (() => {
             }
             drag = null;
         });
-        canvas.addEventListener("pointercancel", () => drag = null);
+        canvas.addEventListener("pointercancel", (event) => {
+            release(event);
+            drag = null;
+        });
+    }
+
+    function release(event) {
+        pointers.delete(event.pointerId);
+        if (pointers.size < 2) pinch = null;
+    }
+
+    function fingers() {
+        const [a, b] = [...pointers.values()];
+        return { distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
+    }
+
+    function zoom(scale, sx, sy, wx, wy) {
+        view.scale = Math.max(10, Math.min(1500, scale));
+        if (follow) return;
+        view.x = wx - (sx - canvas.width / 2) / view.scale;
+        view.y = wy + (sy - canvas.height / 2) / view.scale;
+    }
+
+    function clearTrail() {
+        trail.length = 0;
     }
 
     function setTool(name) {
@@ -236,7 +271,6 @@ const MapView = (() => {
         if (enabled.trajectory) line(ctx, state.trajectory, "#3ddc84", 2.5 * px);
         if (enabled.trail) line(ctx, trail, "#ff5468", 1.5 * px);
         if (enabled.goal && state.goal) car(ctx, state.goal, "#ffffff", true, 1.5 * px);
-        if (enabled.desired && state.desired) car(ctx, state.desired, "#3ddc84", true, 1.5 * px);
         if (enabled.footprint && state.pose) car(ctx, state.pose, "#e4002b", false, 2 * px);
         if (drag && drag.tool === "goal") {
             ctx.strokeStyle = "#3ddc84";
@@ -245,5 +279,5 @@ const MapView = (() => {
         }
     }
 
-    return { init, update, draw, topics };
+    return { init, update, draw, topics, clearTrail };
 })();
